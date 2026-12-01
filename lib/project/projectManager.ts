@@ -1,17 +1,37 @@
-import { FlowProject, ImportProjectResult, ProjectValidationResult, ProjectHardwareConfig } from './types'
-import { CURRENT_PROJECT_VERSION, PROJECT_FILE_FORMAT, validateProjectSchema, upgradeLegacyProject } from './projectSchema'
+import {
+  FlowProject,
+  ImportProjectResult,
+  ProjectValidationResult,
+  ProjectHardwareConfig,
+  ProjectDependencyMetadata,
+  ProjectBuildMetadata,
+} from './types'
+import {
+  CURRENT_PROJECT_VERSION,
+  PROJECT_FILE_FORMAT,
+  validateProjectSchema,
+  upgradeLegacyProjectWithDiagnostics,
+} from './projectSchema'
 import { getDefaultTargetForBoard } from './hardwareValidator'
+import { getBoard, requireBoard } from '../registry/boards'
+import type { CompilerDiagnostic } from '../compiler/diagnostics/types'
 
 /**
- * Creates a brand new empty FlowProject structure.
+ * Creates a brand new empty FlowProject v2 structure.
+ * Requires an explicit boardId (no silent Arduino Uno fallback).
  */
 export function createNewProject(
-  name: string = 'Untitled Project',
-  boardId: string = 'arduino_uno',
+  name: string,
+  boardId: string,
   targetId?: string,
   author: string = '',
   description: string = ''
 ): FlowProject {
+  if (!boardId || typeof boardId !== 'string' || !boardId.trim()) {
+    throw new Error('createNewProject requires an explicit boardId.')
+  }
+
+  const resolvedBoard = requireBoard(boardId)
   const now = new Date().toISOString()
   const resolvedTargetId = targetId || getDefaultTargetForBoard(boardId)
 
@@ -19,7 +39,7 @@ export function createNewProject(
     format: PROJECT_FILE_FORMAT,
     version: CURRENT_PROJECT_VERSION,
     metadata: {
-      name: name.trim() || 'Untitled Project',
+      name: (name || '').trim() || 'Untitled Project',
       author,
       description,
       created: now,
@@ -31,7 +51,7 @@ export function createNewProject(
     },
     board: {
       id: boardId,
-      name: boardId === 'arduino_uno' ? 'Arduino Uno' : boardId,
+      name: resolvedBoard.name,
     },
     schema: {
       nodes: [],
@@ -51,7 +71,8 @@ export function createNewProject(
 }
 
 /**
- * Builds a validated FlowProject structure from active application store state.
+ * Builds a validated FlowProject v2 structure from active application store state.
+ * Requires an explicit boardId in project.hardware.boardId or project.platform.
  */
 export function exportProjectFromState(storeState: {
   project?: { name?: string; platform?: string; hardware?: ProjectHardwareConfig; createdAt?: number } | null;
@@ -63,13 +84,22 @@ export function exportProjectFromState(storeState: {
   componentPackages?: Record<string, any>;
   subflowInstances?: Record<string, any>;
   metadata?: any;
+  dependencies?: ProjectDependencyMetadata;
+  build?: ProjectBuildMetadata;
 }): FlowProject {
   const now = new Date().toISOString()
   const name = storeState.metadata?.name || storeState.project?.name || 'Untitled Project'
-  const boardId = storeState.project?.hardware?.boardId || storeState.project?.platform || 'arduino_uno'
+  const boardId = storeState.project?.hardware?.boardId || storeState.project?.platform
+  if (!boardId || typeof boardId !== 'string' || !boardId.trim()) {
+    throw new Error('Cannot export project without an explicit hardware.boardId or platform.')
+  }
+
   const targetId = storeState.project?.hardware?.targetId || getDefaultTargetForBoard(boardId)
-  const created = storeState.metadata?.created || 
+  const created =
+    storeState.metadata?.created ||
     (storeState.project?.createdAt ? new Date(storeState.project.createdAt).toISOString() : now)
+
+  const resolvedBoard = getBoard(boardId)
 
   const componentOverrides: Record<string, any> = {}
   if (storeState.subflowInstances) {
@@ -102,11 +132,13 @@ export function exportProjectFromState(storeState: {
     hardware: {
       boardId,
       targetId,
-      ...(storeState.project?.hardware?.customOptions ? { customOptions: storeState.project.hardware.customOptions } : {}),
+      ...(storeState.project?.hardware?.customOptions
+        ? { customOptions: storeState.project.hardware.customOptions }
+        : {}),
     },
     board: {
       id: boardId,
-      name: boardId === 'arduino_uno' ? 'Arduino Uno' : boardId,
+      name: resolvedBoard?.name || boardId,
     },
     schema: {
       nodes: storeState.schemaNodes || [],
@@ -120,6 +152,8 @@ export function exportProjectFromState(storeState: {
       subFlows: storeState.subFlows || {},
     },
     ...(Object.keys(componentOverrides).length > 0 ? { componentOverrides } : {}),
+    ...(storeState.dependencies ? { dependencies: storeState.dependencies } : {}),
+    ...(storeState.build ? { build: storeState.build } : {}),
     settings: {
       componentPackages: storeState.componentPackages || {},
     },
@@ -140,17 +174,25 @@ export function validateProject(data: any): ProjectValidationResult {
   return validateProjectSchema(data)
 }
 
+function isLegacyProjectFormat(data: any): boolean {
+  return (
+    data.format !== PROJECT_FILE_FORMAT ||
+    typeof data.version !== 'number' ||
+    data.version < CURRENT_PROJECT_VERSION
+  )
+}
+
 /**
  * Version migration runner for project format versions.
+ * Only legacy (< v2) formats are upgraded; v2 projects keep their explicit contract intact.
  */
 export function migrateProject(data: any): FlowProject {
   if (!data || typeof data !== 'object') {
     throw new Error('Cannot migrate invalid or empty project data.')
   }
 
-  // Legacy projects (missing format or version < 2 or missing hardware)
-  if (data.format !== PROJECT_FILE_FORMAT || typeof data.version !== 'number' || data.version < 2 || !data.hardware) {
-    return upgradeLegacyProject(data)
+  if (isLegacyProjectFormat(data)) {
+    return upgradeLegacyProjectWithDiagnostics(data).project
   }
 
   return data as FlowProject
@@ -158,7 +200,7 @@ export function migrateProject(data: any): FlowProject {
 
 /**
  * Safely parses and imports a .flow project or legacy JSON file.
- * Returns clean validation result and transparently upgrades legacy projects.
+ * Upgrades legacy (< v2) projects with explicit migration diagnostics and never silently defaults v2 hardware.
  */
 export function importProject(fileContentOrObject: string | object): ImportProjectResult {
   let rawData: any
@@ -184,23 +226,41 @@ export function importProject(fileContentOrObject: string | object): ImportProje
 
   let isLegacy = false
   let project: FlowProject
+  const migrationDiagnostics: CompilerDiagnostic[] = []
 
-  // Detect legacy format (missing format === "flow" or version number < 2 or missing hardware)
-  if (rawData.format !== PROJECT_FILE_FORMAT || typeof rawData.version !== 'number' || rawData.version < 2 || !rawData.hardware) {
+  if (isLegacyProjectFormat(rawData)) {
     isLegacy = true
-    project = upgradeLegacyProject(rawData)
+    const upgraded = upgradeLegacyProjectWithDiagnostics(rawData)
+    project = upgraded.project
+    migrationDiagnostics.push(...upgraded.diagnostics)
   } else {
-    project = migrateProject(rawData)
+    project = rawData as FlowProject
   }
 
   // Validate final upgraded/loaded project
   const validation = validateProject(project)
-  if (!validation.valid) {
+  const combinedDiagnostics = [
+    ...migrationDiagnostics,
+    ...(validation.diagnostics || []),
+  ]
+  const migrationErrors = migrationDiagnostics
+    .filter(d => d.severity === 'error')
+    .map(d => d.message)
+  const migrationWarnings = migrationDiagnostics
+    .filter(d => d.severity === 'warning')
+    .map(d => d.message)
+
+  const allErrors = Array.from(new Set([...migrationErrors, ...validation.errors]))
+  const allWarnings = Array.from(new Set([...migrationWarnings, ...(validation.warnings || [])]))
+
+  if (!validation.valid || migrationErrors.length > 0) {
     return {
       success: false,
       project,
       legacyUpgraded: isLegacy,
-      errors: validation.errors,
+      errors: allErrors,
+      ...(allWarnings.length > 0 ? { warnings: allWarnings } : {}),
+      diagnostics: combinedDiagnostics,
     }
   }
 
@@ -208,11 +268,14 @@ export function importProject(fileContentOrObject: string | object): ImportProje
     success: true,
     project,
     legacyUpgraded: isLegacy,
+    ...(allWarnings.length > 0 ? { warnings: allWarnings } : {}),
+    ...(combinedDiagnostics.length > 0 ? { diagnostics: combinedDiagnostics } : {}),
   }
 }
 
 /**
  * Converts a FlowProject structure into store state format for userFlowStore.loadProjectState().
+ * Rejects missing hardware on v2 projects instead of silently falling back to Arduino Uno.
  */
 export function extractStoreState(flowProject: FlowProject) {
   const subflowInstances: Record<string, any> = {}
@@ -238,8 +301,22 @@ export function extractStoreState(flowProject: FlowProject) {
     }
   }
 
-  const boardId = flowProject.hardware?.boardId || flowProject.board?.id || 'arduino_uno'
-  const targetId = flowProject.hardware?.targetId || getDefaultTargetForBoard(boardId)
+  const isLegacyV1 = typeof flowProject.version === 'number' && flowProject.version < CURRENT_PROJECT_VERSION
+  const boardId = isLegacyV1
+    ? flowProject.hardware?.boardId || flowProject.board?.id
+    : flowProject.hardware?.boardId
+
+  if (!boardId || typeof boardId !== 'string' || !boardId.trim()) {
+    throw new Error('Cannot extract store state: project is missing an explicit hardware.boardId.')
+  }
+
+  const targetId = isLegacyV1
+    ? flowProject.hardware?.targetId || getDefaultTargetForBoard(boardId)
+    : flowProject.hardware?.targetId
+
+  if (!targetId || typeof targetId !== 'string' || !targetId.trim()) {
+    throw new Error('Cannot extract store state: v2 project is missing an explicit hardware.targetId.')
+  }
 
   return {
     project: {
@@ -260,5 +337,7 @@ export function extractStoreState(flowProject: FlowProject) {
     subFlows: flowProject.functions.subFlows,
     componentPackages: flowProject.settings?.componentPackages || {},
     subflowInstances,
+    ...(flowProject.dependencies ? { dependencies: flowProject.dependencies } : {}),
+    ...(flowProject.build ? { build: flowProject.build } : {}),
   }
 }

@@ -1,4 +1,14 @@
-import { CanonicalBoardDefinition, MCUDefinition, TargetDefinition, PinSignalCapability, BoardPinDefinition } from './types';
+import {
+  CanonicalBoardDefinition,
+  MCUDefinition,
+  TargetDefinition,
+  PinSignalCapability,
+  BoardPinDefinition,
+  HardwareContractResolution,
+} from './types';
+import type { ResolvedHardwareContract } from '../../compiler/api/types';
+import type { CompilerDiagnostic } from '../../compiler/diagnostics/types';
+import { errorDiagnostic, warningDiagnostic, hasErrors } from '../../compiler/diagnostics';
 import { ArduinoUno } from './arduino_uno';
 import { ArduinoMega2560 } from './arduino_mega_2560';
 import { ESP32 } from './esp32';
@@ -36,9 +46,185 @@ export function getBoard(boardId: string): CanonicalBoardDefinition | undefined 
   return BOARD_REGISTRY[normalized] || BOARD_REGISTRY[boardId];
 }
 
-/** Legacy lookup with fallback to Arduino Uno */
+/**
+ * Strict lookup for a canonical board. Throws if boardId is missing or unregistered.
+ */
+export function requireBoard(boardId?: string | null): CanonicalBoardDefinition {
+  if (!boardId || typeof boardId !== 'string' || !boardId.trim()) {
+    throw new Error('Explicit boardId is required; no silent board fallback is permitted.');
+  }
+  const board = getBoard(boardId);
+  if (!board) {
+    throw new Error(`Unrecognized board "${boardId}". Board is not registered in the canonical board registry.`);
+  }
+  return board;
+}
+
+/**
+ * Strict lookup for a canonical target. Throws if targetId is missing or unregistered.
+ */
+export function requireTarget(targetId?: string | null): TargetDefinition {
+  if (!targetId || typeof targetId !== 'string' || !targetId.trim()) {
+    throw new Error('Explicit targetId is required; no silent target fallback is permitted.');
+  }
+  const target = getTarget(targetId);
+  if (!target) {
+    throw new Error(`Unrecognized target "${targetId}". Target is not registered in the canonical target registry.`);
+  }
+  return target;
+}
+
+/**
+ * Resolves and validates a (boardId, targetId) pair into a canonical ResolvedHardwareContract,
+ * returning structured diagnostics on missing, unknown, or incompatible hardware.
+ */
+export function resolveHardwareContractDetailed(
+  boardId?: string | null,
+  targetId?: string | null
+): HardwareContractResolution {
+  const diagnostics: CompilerDiagnostic[] = [];
+
+  if (!boardId || typeof boardId !== 'string' || !boardId.trim()) {
+    diagnostics.push(
+      errorDiagnostic(
+        'hardware',
+        'HARDWARE_BOARD_MISSING',
+        'Hardware configuration must specify an explicit "boardId".'
+      )
+    );
+  }
+
+  if (!targetId || typeof targetId !== 'string' || !targetId.trim()) {
+    diagnostics.push(
+      errorDiagnostic(
+        'hardware',
+        'HARDWARE_TARGET_MISSING',
+        'Hardware configuration must specify an explicit "targetId".'
+      )
+    );
+  }
+
+  if (hasErrors(diagnostics)) {
+    return { success: false, diagnostics };
+  }
+
+  const board = getBoard(boardId!);
+  if (!board) {
+    diagnostics.push(
+      errorDiagnostic(
+        'hardware',
+        'HARDWARE_BOARD_UNKNOWN',
+        `Unrecognized board "${boardId}". Board is not registered in the board registry.`
+      )
+    );
+  }
+
+  const target = getTarget(targetId!);
+  if (!target) {
+    diagnostics.push(
+      errorDiagnostic(
+        'hardware',
+        'HARDWARE_TARGET_UNKNOWN',
+        `Unrecognized target "${targetId}". Target is not registered in the target registry.`
+      )
+    );
+  }
+
+  if (!board || !target) {
+    return { success: false, board, target, diagnostics };
+  }
+
+  const boardMcu = getMCU(board.mcuId);
+  const targetMcu = getMCU(target.mcuId);
+
+  if (!boardMcu) {
+    diagnostics.push(
+      warningDiagnostic(
+        'hardware',
+        'HARDWARE_BOARD_MCU_UNKNOWN',
+        `Board "${board.name}" references unknown MCU ID "${board.mcuId}".`
+      )
+    );
+  }
+
+  if (!targetMcu) {
+    diagnostics.push(
+      warningDiagnostic(
+        'hardware',
+        'HARDWARE_TARGET_MCU_UNKNOWN',
+        `Target "${target.name}" references unknown MCU ID "${target.mcuId}".`
+      )
+    );
+  }
+
+  if (boardMcu && targetMcu && target.id !== 'generic') {
+    if (boardMcu.architecture !== targetMcu.architecture) {
+      diagnostics.push(
+        errorDiagnostic(
+          'hardware',
+          'HARDWARE_INCOMPATIBLE_TARGET',
+          `Hardware Incompatibility: Board "${board.name}" (Architecture: ${boardMcu.architecture}) cannot execute target "${target.name}" (Architecture: ${targetMcu.architecture}).`
+        )
+      );
+    } else if (board.mcuId !== target.mcuId) {
+      diagnostics.push(
+        warningDiagnostic(
+          'hardware',
+          'HARDWARE_MCU_MISMATCH',
+          `MCU Warning: Board "${board.name}" MCU (${boardMcu.name}) differs from target "${target.name}" designated MCU (${targetMcu.name}).`
+        )
+      );
+    }
+  }
+
+  if (hasErrors(diagnostics)) {
+    return { success: false, board, target, boardMcu, targetMcu, diagnostics };
+  }
+
+  const architecture =
+    boardMcu?.architecture ??
+    (typeof board.architecture === 'string' ? board.architecture : 'unknown');
+
+  const hardware: ResolvedHardwareContract = {
+    boardId: board.id,
+    targetId: target.id,
+    mcuId: board.mcuId,
+    architecture,
+    boardName: board.name,
+    targetName: target.name,
+  };
+
+  return {
+    success: true,
+    hardware,
+    board,
+    target,
+    boardMcu,
+    targetMcu,
+    diagnostics,
+  };
+}
+
+/**
+ * Strict hardware contract resolver returning either ResolvedHardwareContract or error CompilerDiagnostic[].
+ */
+export function resolveHardwareContract(
+  boardId?: string | null,
+  targetId?: string | null
+): ResolvedHardwareContract | CompilerDiagnostic[] {
+  const resolution = resolveHardwareContractDetailed(boardId, targetId);
+  if (!resolution.success || !resolution.hardware) {
+    return resolution.diagnostics;
+  }
+  return resolution.hardware;
+}
+
+/**
+ * @deprecated Use `getBoard()`, `requireBoard()`, or `resolveHardwareContract()`.
+ * Does NOT silently fall back to Arduino Uno when boardId is missing or unknown.
+ */
 export function getBoardDefinition(boardId?: string): CanonicalBoardDefinition | undefined {
-  return (boardId ? getBoard(boardId) : undefined) || BOARD_REGISTRY['arduino_uno'];
+  return boardId ? getBoard(boardId) : undefined;
 }
 
 export function getAllBoards(): CanonicalBoardDefinition[] {

@@ -1,3 +1,5 @@
+import type { CompilerDiagnostic } from '../compiler/diagnostics/types'
+
 /**
  * Flow-IDE Native Project File Format (.flow) Types
  * Specification Version 2 (Phase 5L-A: Project Hardware Contract)
@@ -24,6 +26,22 @@ export interface ProjectHardwareConfig {
   boardId: string
   targetId: string
   customOptions?: Record<string, unknown>
+}
+
+export interface ProjectDependencyMetadata {
+  includes?: string[]
+  libraries?: Array<{ name: string; version?: string; source?: string }>
+  runtimeRequirements?: string[]
+}
+
+export interface ProjectBuildMetadata {
+  entrypoint?: string
+  toolchain?: {
+    framework: string
+    compiler: string
+    uploadProtocol?: string
+  }
+  lastManifestGeneratedAt?: string
 }
 
 export interface SchemaCanvasData {
@@ -63,11 +81,13 @@ export interface FlowProject {
   version: number
   metadata: ProjectMetadata
   hardware: ProjectHardwareConfig
-  board?: BoardReference // Backward-compatibility shim
+  board?: BoardReference // Backward-compatibility shim for v1 imports only
   schema: SchemaCanvasData
   flow: FlowCanvasData
   functions: FunctionCollection
   componentOverrides?: Record<string, ProjectComponentOverride>
+  dependencies?: ProjectDependencyMetadata
+  build?: ProjectBuildMetadata
   settings: ProjectSettings
 }
 
@@ -75,6 +95,7 @@ export interface ProjectValidationResult {
   valid: boolean
   errors: string[]
   warnings?: string[]
+  diagnostics?: CompilerDiagnostic[]
 }
 
 export interface ImportProjectResult {
@@ -82,4 +103,6 @@ export interface ImportProjectResult {
   project?: FlowProject
   legacyUpgraded?: boolean
   errors?: string[]
+  warnings?: string[]
+  diagnostics?: CompilerDiagnostic[]
 }

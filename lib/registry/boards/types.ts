@@ -128,3 +128,15 @@ export interface CanonicalBoardDefinition {
 }
 
 export type BoardDefinition = CanonicalBoardDefinition; // Backward compatibility alias
+
+export type { ResolvedHardwareContract } from '../../compiler/api/types';
+
+export interface HardwareContractResolution {
+  success: boolean;
+  hardware?: import('../../compiler/api/types').ResolvedHardwareContract;
+  board?: CanonicalBoardDefinition;
+  target?: TargetDefinition;
+  boardMcu?: MCUDefinition;
+  targetMcu?: MCUDefinition;
+  diagnostics: import('../../compiler/diagnostics/types').CompilerDiagnostic[];
+}
