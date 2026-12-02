@@ -1,4 +1,4 @@
-import { Node, Edge } from '@xyflow/react';
+import type { GraphEdgeData, GraphNodeData } from '../api/types';
 
 /**
  * Authoritative mapping of legacy or short package identifiers to canonical package IDs.
@@ -117,10 +117,36 @@ const LEGACY_COMPONENT_MAP: Record<string, LegacyNodeMigrationAdapter> = {
   nrf24: { packageId: 'nrf24l01' },
 };
 
+const PRESERVED_PRIMITIVE_TYPES = new Set<string>([
+  'start',
+  'end',
+  'return',
+  'condition',
+  'loop',
+  'flow_split',
+  'flow_converge',
+  'delay',
+  'digital_read',
+  'digital_write',
+  'analog_read',
+  'pwm_write',
+  'pulse_in',
+  'tone',
+  'no_tone',
+  'peripheral_op',
+  'variable',
+  'assignment',
+  'function',
+  'function_call',
+  'print',
+  'input',
+  'api',
+]);
+
 /**
- * Deep clones a React Flow node.
+ * Deep clones a graph node.
  */
-function cloneNode(node: Node): Node {
+function cloneNode<T extends GraphNodeData>(node: T): T {
   return JSON.parse(JSON.stringify(node));
 }
 
@@ -131,6 +157,7 @@ function cloneNode(node: Node): Node {
  * - 'gpio' -> 'digital_write' (pin 13, HIGH)
  * - 'sensor' / 'analogRead' -> 'analog_read' (target: 'sensorVal')
  * - 'delay' with { ms } -> { duration, unit: 'ms' }
+ * - 'tone' / 'no_tone' / 'peripheral_op' -> preserved canonical peripheral primitives
  * - Specialized component nodes -> { nodeType: 'component', packageId: '...' }
  * - Harmonizes output variables into params.target
  *
@@ -141,11 +168,23 @@ function cloneNode(node: Node): Node {
  * - delay unit 'ms': Historical unit for visual delay blocks.
  * - pwm_write value '255': Maximum duty cycle (100% full power) default.
  */
-export function normalizeFlowGraphNode(node: Node): Node {
+export function normalizeFlowGraphNode<T extends GraphNodeData = GraphNodeData>(node: T): T {
   const cloned = cloneNode(node);
-  const data = (cloned.data || {}) as any;
+  const data = ((cloned.data || {}) as Record<string, any>);
+  if (cloned.nodeType !== undefined && data.nodeType === undefined) {
+    data.nodeType = cloned.nodeType;
+  }
+  if (cloned.packageId !== undefined && data.packageId === undefined) {
+    data.packageId = cloned.packageId;
+  }
+  if (cloned.componentInstanceId !== undefined && data.componentInstanceId === undefined) {
+    data.componentInstanceId = cloned.componentInstanceId;
+  }
+  if (cloned.instanceName !== undefined && data.instanceName === undefined) {
+    data.instanceName = cloned.instanceName;
+  }
   const rawType = data.nodeType || cloned.type || 'start';
-  const params = { ...(data.params || {}) };
+  const params = { ...(cloned.params || {}), ...(data.params || {}) };
 
   // 1. Normalize legacy aliases and historical defaults for hardware primitives
   if (rawType === 'gpio') {
@@ -187,6 +226,30 @@ export function normalizeFlowGraphNode(node: Node): Node {
     if (!params.value) {
       params.value = '255';
     }
+  } else if (rawType === 'tone') {
+    data.nodeType = 'tone';
+    if (params.frequency === undefined && params.freq !== undefined) {
+      params.frequency = params.freq;
+    }
+    if (!params.pin && params.pin1) {
+      params.pin = params.pin1;
+    }
+  } else if (rawType === 'no_tone') {
+    data.nodeType = 'no_tone';
+    if (!params.pin && params.pin1) {
+      params.pin = params.pin1;
+    }
+  } else if (rawType === 'peripheral_op') {
+    data.nodeType = 'peripheral_op';
+    if (params.packageId) {
+      params.packageId = normalizePackageId(params.packageId);
+    }
+    if (data.packageId) {
+      data.packageId = normalizePackageId(data.packageId);
+    }
+    if (!params.assignTo && (params.target || params.var)) {
+      params.assignTo = params.target || params.var;
+    }
   } else if (Object.prototype.hasOwnProperty.call(LEGACY_COMPONENT_MAP, rawType)) {
     // 2. Normalize specialized component templates to component instances
     const compMeta = LEGACY_COMPONENT_MAP[rawType];
@@ -210,7 +273,10 @@ export function normalizeFlowGraphNode(node: Node): Node {
     if (params.sensorPin && !params.pin1) {
       params.pin1 = params.sensorPin;
     }
-  } else if (params.packageId || data.packageId || rawType === 'component') {
+  } else if (
+    !PRESERVED_PRIMITIVE_TYPES.has(rawType) &&
+    (params.packageId || data.packageId || rawType === 'component')
+  ) {
     // 3. Node is already a component node or has packageId (possibly legacy alias)
     if (params.packageId) {
       params.packageId = normalizePackageId(params.packageId);
@@ -248,7 +314,10 @@ export function normalizeFlowGraphNode(node: Node): Node {
 /**
  * Normalizes an entire flow graph (nodes and edges) at the boundary.
  */
-export function normalizeFlowGraph(nodes: Node[], edges: Edge[]): { nodes: Node[]; edges: Edge[] } {
+export function normalizeFlowGraph<
+  N extends GraphNodeData = GraphNodeData,
+  E extends GraphEdgeData = GraphEdgeData
+>(nodes: N[], edges: E[]): { nodes: N[]; edges: E[] } {
   return {
     nodes: nodes.map(normalizeFlowGraphNode),
     edges: edges.map(e => JSON.parse(JSON.stringify(e))),

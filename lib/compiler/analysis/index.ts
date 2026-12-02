@@ -6,3 +6,4 @@ export * from './relationshipTypes';
 export * from './relationshipDiagnostics';
 export * from './analysisContext';
 export * from './relationshipModel';
+export * from './relationshipBuilder';

@@ -1,33 +1,68 @@
 import {
   ProgramNode,
-  StatementNode,
   ExpressionNode,
   FunctionDeclarationNode,
-  ProgramStatementNode
+  ProgramStatementNode,
+  PeripheralOpNode,
 } from '../ast/ast';
 import {
   SymbolTable,
-  SymbolInfo,
   VariableSymbol,
-  FunctionSymbol
+  FunctionSymbol,
 } from '../symbols/symbolTable';
-import { pinSupports } from '../../registry/boards';
+import { getBoard, pinSupports } from '../../registry/boards';
+import type { ResolvedHardwareContract } from '../api/types';
+import type { CompilerDiagnostic, DiagnosticSource, DiagnosticStage } from '../diagnostics/types';
 
 export interface ValidationError {
   severity: 'error' | 'warning';
   message: string;
   nodeId?: string;
+  code?: string;
+  stage?: DiagnosticStage;
+  source?: DiagnosticSource;
+  hint?: string;
 }
 
 export class SemanticAnalyzer {
   private errors: ValidationError[] = [];
   private currentFunction: FunctionDeclarationNode | null = null;
   private hasReturnStatement = false;
+  private activeBoardId?: string;
+  private activeBoardName?: string;
 
-  public analyze(program: ProgramNode, globalScope: SymbolTable): ValidationError[] {
+  public analyze(
+    program: ProgramNode,
+    globalScope: SymbolTable,
+    hardwareOrBoardId?: ResolvedHardwareContract | string
+  ): ValidationError[] {
     this.errors = [];
     this.currentFunction = null;
     this.hasReturnStatement = false;
+
+    const requestedBoardId =
+      typeof hardwareOrBoardId === 'string'
+        ? hardwareOrBoardId.trim() || undefined
+        : hardwareOrBoardId?.boardId?.trim() || undefined;
+
+    if (requestedBoardId) {
+      const board = getBoard(requestedBoardId);
+      if (!board) {
+        this.activeBoardId = undefined;
+        this.activeBoardName = undefined;
+        this.pushDiagnostic(
+          'error',
+          'HARDWARE_BOARD_UNKNOWN',
+          `Unknown board "${requestedBoardId}" supplied to semantic analyzer; pin capability checks cannot proceed.`
+        );
+      } else {
+        this.activeBoardId = board.id;
+        this.activeBoardName = board.name;
+      }
+    } else {
+      this.activeBoardId = undefined;
+      this.activeBoardName = undefined;
+    }
 
     // Register standard library functions first
     this.registerStandardLibrary(globalScope);
@@ -40,15 +75,16 @@ export class SemanticAnalyzer {
           name: stmt.name,
           returnType: stmt.returnType,
           parameters: stmt.params,
-          nodeId: stmt.nodeId
+          nodeId: stmt.nodeId,
         };
         const success = globalScope.define(fnSymbol);
         if (!success) {
-          this.errors.push({
-            severity: 'error',
-            message: `Duplicate declaration: Function "${stmt.name}" is already defined.`,
-            nodeId: stmt.nodeId
-          });
+          this.pushDiagnostic(
+            'error',
+            'SEMANTIC_DUPLICATE_FUNCTION',
+            `Duplicate declaration: Function "${stmt.name}" is already defined.`,
+            stmt.nodeId
+          );
         }
       }
     });
@@ -61,68 +97,121 @@ export class SemanticAnalyzer {
     return this.errors;
   }
 
+  public analyzeDiagnostics(
+    program: ProgramNode,
+    globalScope: SymbolTable,
+    hardwareOrBoardId?: ResolvedHardwareContract | string
+  ): CompilerDiagnostic[] {
+    return this.analyze(program, globalScope, hardwareOrBoardId).map(err => ({
+      code: err.code || 'SEMANTIC_VALIDATION_ERROR',
+      severity: err.severity,
+      stage: err.stage || 'semantic',
+      message: err.message,
+      ...(err.source ? { source: err.source } : err.nodeId ? { source: { nodeId: err.nodeId } } : {}),
+      ...(err.hint ? { hint: err.hint } : {}),
+    }));
+  }
+
+  private pushDiagnostic(
+    severity: 'error' | 'warning',
+    code: string,
+    message: string,
+    nodeId?: string,
+    source?: DiagnosticSource
+  ) {
+    this.errors.push({
+      severity,
+      code,
+      stage: 'semantic',
+      message,
+      ...(nodeId ? { nodeId } : {}),
+      ...(source ? { source } : nodeId ? { source: { nodeId } } : {}),
+    });
+  }
+
   private registerStandardLibrary(scope: SymbolTable) {
     const stdFns: FunctionSymbol[] = [
       {
         kind: 'function',
         name: 'Serial.println',
         returnType: 'void',
-        parameters: [{ name: 'val', dataType: 'any' }]
+        parameters: [{ name: 'val', dataType: 'any' }],
       },
       {
         kind: 'function',
         name: 'Serial.print',
         returnType: 'void',
-        parameters: [{ name: 'val', dataType: 'any' }]
+        parameters: [{ name: 'val', dataType: 'any' }],
       },
       {
         kind: 'function',
         name: 'Serial.parseInt',
         returnType: 'int',
-        parameters: []
+        parameters: [],
       },
       {
         kind: 'function',
         name: 'delay',
         returnType: 'void',
-        parameters: [{ name: 'ms', dataType: 'int' }]
+        parameters: [{ name: 'ms', dataType: 'int' }],
       },
       {
         kind: 'function',
         name: 'delayMicroseconds',
         returnType: 'void',
-        parameters: [{ name: 'us', dataType: 'int' }]
+        parameters: [{ name: 'us', dataType: 'int' }],
+      },
+      {
+        kind: 'function',
+        name: 'pinMode',
+        returnType: 'void',
+        parameters: [{ name: 'pin', dataType: 'int' }, { name: 'mode', dataType: 'int' }],
       },
       {
         kind: 'function',
         name: 'digitalWrite',
         returnType: 'void',
-        parameters: [{ name: 'pin', dataType: 'int' }, { name: 'value', dataType: 'int' }]
+        parameters: [{ name: 'pin', dataType: 'int' }, { name: 'value', dataType: 'int' }],
       },
       {
         kind: 'function',
         name: 'digitalRead',
         returnType: 'int',
-        parameters: [{ name: 'pin', dataType: 'int' }]
+        parameters: [{ name: 'pin', dataType: 'int' }],
       },
       {
         kind: 'function',
         name: 'analogRead',
         returnType: 'int',
-        parameters: [{ name: 'pin', dataType: 'int' }]
+        parameters: [{ name: 'pin', dataType: 'int' }],
       },
       {
         kind: 'function',
         name: 'analogWrite',
         returnType: 'void',
-        parameters: [{ name: 'pin', dataType: 'int' }, { name: 'value', dataType: 'int' }]
+        parameters: [{ name: 'pin', dataType: 'int' }, { name: 'value', dataType: 'int' }],
       },
       {
         kind: 'function',
         name: 'pulseIn',
         returnType: 'unsigned long',
-        parameters: [{ name: 'pin', dataType: 'int' }, { name: 'value', dataType: 'int' }]
-      }
+        parameters: [{ name: 'pin', dataType: 'int' }, { name: 'value', dataType: 'int' }],
+      },
+      {
+        kind: 'function',
+        name: 'tone',
+        returnType: 'void',
+        parameters: [
+          { name: 'pin', dataType: 'int' },
+          { name: 'frequency', dataType: 'int' },
+        ],
+      },
+      {
+        kind: 'function',
+        name: 'noTone',
+        returnType: 'void',
+        parameters: [{ name: 'pin', dataType: 'int' }],
+      },
     ];
 
     stdFns.forEach(fn => scope.define(fn));
@@ -150,7 +239,7 @@ export class SemanticAnalyzer {
             name: param.name,
             type: param.dataType,
             scope: 'function',
-            nodeId: stmt.nodeId
+            nodeId: stmt.nodeId,
           });
         });
 
@@ -159,11 +248,12 @@ export class SemanticAnalyzer {
 
         // Validate return path if not void
         if (stmt.returnType !== 'void' && !this.hasReturnStatement) {
-          this.errors.push({
-            severity: 'error',
-            message: `Missing return value for non-void function "${stmt.name}"`,
-            nodeId: stmt.nodeId
-          });
+          this.pushDiagnostic(
+            'error',
+            'SEMANTIC_MISSING_RETURN',
+            `Missing return value for non-void function "${stmt.name}"`,
+            stmt.nodeId
+          );
         }
 
         this.currentFunction = null;
@@ -176,25 +266,27 @@ export class SemanticAnalyzer {
           name: stmt.name,
           type: stmt.varType,
           scope: scope.scopeType,
-          nodeId: stmt.nodeId
+          nodeId: stmt.nodeId,
         };
         const success = scope.define(varSymbol);
         if (!success) {
-          this.errors.push({
-            severity: 'error',
-            message: `Redeclaration Error: Variable "${stmt.name}" is already defined in this scope.`,
-            nodeId: stmt.nodeId
-          });
+          this.pushDiagnostic(
+            'error',
+            'SEMANTIC_REDECLARATION',
+            `Redeclaration Error: Variable "${stmt.name}" is already defined in this scope.`,
+            stmt.nodeId
+          );
         }
         this.validateExpression(stmt.value, scope);
         if (stmt.value && stmt.value.kind === 'CallExpression') {
           const fnSymbol = scope.lookup(stmt.value.callee);
           if (fnSymbol && fnSymbol.kind === 'function' && fnSymbol.returnType === 'void') {
-            this.errors.push({
-              severity: 'error',
-              message: `Cannot assign void function result`,
-              nodeId: stmt.nodeId
-            });
+            this.pushDiagnostic(
+              'error',
+              'SEMANTIC_VOID_ASSIGNMENT',
+              `Cannot assign void function result`,
+              stmt.nodeId
+            );
           }
         }
         break;
@@ -203,27 +295,56 @@ export class SemanticAnalyzer {
       case 'Assignment': {
         const symbol = scope.lookup(stmt.name);
         if (!symbol) {
-          this.errors.push({
-            severity: 'error',
-            message: `Undefined variable: ${stmt.name}`,
-            nodeId: stmt.nodeId
-          });
+          this.pushDiagnostic(
+            'error',
+            'SEMANTIC_UNDEFINED_VARIABLE',
+            `Undefined variable: ${stmt.name}`,
+            stmt.nodeId
+          );
         } else if (symbol.kind !== 'variable') {
-          this.errors.push({
-            severity: 'error',
-            message: `Cannot assign to non-variable "${stmt.name}".`,
-            nodeId: stmt.nodeId
-          });
+          this.pushDiagnostic(
+            'error',
+            'SEMANTIC_INVALID_ASSIGNMENT',
+            `Cannot assign to non-variable "${stmt.name}".`,
+            stmt.nodeId
+          );
         }
         this.validateExpression(stmt.value, scope);
         if (stmt.value && stmt.value.kind === 'CallExpression') {
           const fnSymbol = scope.lookup(stmt.value.callee);
           if (fnSymbol && fnSymbol.kind === 'function' && fnSymbol.returnType === 'void') {
-            this.errors.push({
-              severity: 'error',
-              message: `Cannot assign void function result`,
-              nodeId: stmt.nodeId
+            this.pushDiagnostic(
+              'error',
+              'SEMANTIC_VOID_ASSIGNMENT',
+              `Cannot assign void function result`,
+              stmt.nodeId
+            );
+          }
+        }
+        break;
+      }
+
+      case 'PeripheralOp': {
+        const opStmt = stmt as PeripheralOpNode;
+        opStmt.arguments.forEach(arg => this.validateExpression(arg, scope));
+        if (opStmt.assignTo) {
+          const existing = scope.lookup(opStmt.assignTo);
+          if (!existing) {
+            scope.define({
+              kind: 'variable',
+              name: opStmt.assignTo,
+              type: opStmt.varType || 'float',
+              scope: scope.scopeType,
+              nodeId: opStmt.nodeId,
             });
+          } else if (existing.kind !== 'variable') {
+            this.pushDiagnostic(
+              'error',
+              'SEMANTIC_INVALID_ASSIGNMENT',
+              `Cannot assign peripheral operation result to non-variable "${opStmt.assignTo}".`,
+              opStmt.nodeId,
+              { nodeId: opStmt.nodeId, packageId: opStmt.packageId }
+            );
           }
         }
         break;
@@ -239,14 +360,8 @@ export class SemanticAnalyzer {
 
       case 'ForLoop': {
         const loopScope = new SymbolTable(scope, 'loop');
-        
-        // Loop variable is in loop body scope
-        if (stmt.init.kind === 'VariableDeclaration') {
-          this.validateStatement(stmt.init, loopScope);
-        } else {
-          this.validateStatement(stmt.init, loopScope);
-        }
 
+        this.validateStatement(stmt.init, loopScope);
         this.validateExpression(stmt.condition, loopScope);
 
         if (stmt.update.kind === 'Assignment') {
@@ -265,40 +380,40 @@ export class SemanticAnalyzer {
           const expectedType = this.currentFunction.returnType;
           if (expectedType === 'void') {
             if (stmt.value) {
-              this.errors.push({
-                severity: 'error',
-                message: `Void function "${this.currentFunction.name}" should not return a value.`,
-                nodeId: stmt.nodeId
-              });
+              this.pushDiagnostic(
+                'error',
+                'SEMANTIC_VOID_RETURN_VALUE',
+                `Void function "${this.currentFunction.name}" should not return a value.`,
+                stmt.nodeId
+              );
             }
           } else {
             if (!stmt.value) {
-              this.errors.push({
-                severity: 'error',
-                message: `Missing return value for non-void function "${this.currentFunction.name}"`,
-                nodeId: stmt.nodeId
-              });
+              this.pushDiagnostic(
+                'error',
+                'SEMANTIC_MISSING_RETURN_VALUE',
+                `Missing return value for non-void function "${this.currentFunction.name}"`,
+                stmt.nodeId
+              );
             } else {
               this.validateExpression(stmt.value, scope);
             }
           }
-        } else {
-          // Return at global scope
-          if (stmt.value) {
-            this.validateExpression(stmt.value, scope);
-          }
+        } else if (stmt.value) {
+          this.validateExpression(stmt.value, scope);
         }
         break;
       }
 
       case 'ExpressionStatement':
-        this.validateExpression(stmt.expression, scope);
+        this.validateExpression(stmt.expression, scope, stmt.nodeId);
         break;
     }
   }
 
-  private validateExpression(expr: ExpressionNode, scope: SymbolTable) {
+  private validateExpression(expr: ExpressionNode, scope: SymbolTable, fallbackNodeId?: string) {
     if (!expr) return;
+    const effectiveNodeId = expr.nodeId ?? fallbackNodeId;
 
     switch (expr.kind) {
       case 'Literal':
@@ -307,22 +422,23 @@ export class SemanticAnalyzer {
       case 'Identifier': {
         const symbol = scope.lookup(expr.name);
         if (!symbol) {
-          this.errors.push({
-            severity: 'error',
-            message: `Undefined variable: ${expr.name}`,
-            nodeId: expr.nodeId
-          });
+          this.pushDiagnostic(
+            'error',
+            'SEMANTIC_UNDEFINED_VARIABLE',
+            `Undefined variable: ${expr.name}`,
+            effectiveNodeId
+          );
         }
         break;
       }
 
       case 'BinaryExpression':
-        this.validateExpression(expr.left, scope);
-        this.validateExpression(expr.right, scope);
+        this.validateExpression(expr.left, scope, effectiveNodeId);
+        this.validateExpression(expr.right, scope, effectiveNodeId);
         break;
 
       case 'UnaryExpression':
-        this.validateExpression(expr.argument, scope);
+        this.validateExpression(expr.argument, scope, effectiveNodeId);
         break;
 
       case 'CallExpression': {
@@ -335,77 +451,128 @@ export class SemanticAnalyzer {
             const hardwareSymbol = parts.length > 1 ? scope.lookup(parts[0]) : null;
 
             if (!hardwareSymbol || hardwareSymbol.kind !== 'hardware') {
-              this.errors.push({
-                severity: 'error',
-                message: `Undefined Function: Call to undefined function "${expr.callee}()".`,
-                nodeId: expr.nodeId
-              });
+              this.pushDiagnostic(
+                'error',
+                'SEMANTIC_UNDEFINED_FUNCTION',
+                `Undefined Function: Call to undefined function "${expr.callee}()".`,
+                effectiveNodeId
+              );
             }
           }
-        } else {
-          if (symbol.kind === 'function') {
-            const expectedCount = symbol.parameters.length;
-            const receivedCount = expr.arguments.length;
-            
-            // Allow matching any arguments for Serial.print/println
-            const isSerialPrint = symbol.name === 'Serial.print' || symbol.name === 'Serial.println';
-            if (!isSerialPrint && expectedCount !== receivedCount) {
-              this.errors.push({
-                severity: 'error',
-                message: `Function ${symbol.name} expects ${expectedCount} arguments but received ${receivedCount}`,
-                nodeId: expr.nodeId
-              });
+        } else if (symbol.kind === 'function') {
+          const expectedCount = symbol.parameters.length;
+          const receivedCount = expr.arguments.length;
+
+          const isSerialPrint = symbol.name === 'Serial.print' || symbol.name === 'Serial.println';
+          const isTone = symbol.name === 'tone';
+          if (isTone) {
+            if (receivedCount < 2 || receivedCount > 3) {
+              this.pushDiagnostic(
+                'error',
+                'SEMANTIC_ARGUMENT_COUNT_MISMATCH',
+                `Function tone expects 2 or 3 arguments but received ${receivedCount}`,
+                effectiveNodeId
+              );
             }
+          } else if (!isSerialPrint && expectedCount !== receivedCount) {
+            this.pushDiagnostic(
+              'error',
+              'SEMANTIC_ARGUMENT_COUNT_MISMATCH',
+              `Function ${symbol.name} expects ${expectedCount} arguments but received ${receivedCount}`,
+              effectiveNodeId
+            );
           }
         }
 
         // Validate arguments
-        expr.arguments.forEach(arg => this.validateExpression(arg, scope));
+        expr.arguments.forEach(arg => this.validateExpression(arg, scope, effectiveNodeId));
 
-        // Pin capability validation
-        if (expr.callee === 'analogRead' && expr.arguments.length >= 1) {
-          const pinArg = expr.arguments[0];
-          const pinName = this.extractPinName(pinArg);
+        // Target-aware pin capability validation (only when an active board is resolved)
+        if (this.activeBoardId && expr.arguments.length >= 1) {
+          const pinName = this.extractPinName(expr.arguments[0]);
           if (pinName) {
-            const normalizedPin = /^\d+$/.test(pinName) ? 'D' + pinName : pinName;
-            if (!pinSupports('arduino_uno', normalizedPin, 'analog')) {
-              this.errors.push({
-                severity: 'error',
-                message: `Pin ${pinName} does not support analog input`,
-                nodeId: expr.nodeId
-              });
-            }
-          }
-        } else if (expr.callee === 'analogWrite' && expr.arguments.length >= 1) {
-          const pinArg = expr.arguments[0];
-          const pinName = this.extractPinName(pinArg);
-          if (pinName) {
-            const normalizedPin = /^\d+$/.test(pinName) ? 'D' + pinName : pinName;
-            if (!pinSupports('arduino_uno', normalizedPin, 'pwm')) {
-              this.errors.push({
-                severity: 'error',
-                message: `Pin ${pinName} does not support PWM capability`,
-                nodeId: expr.nodeId
-              });
-            }
-          }
-        } else if ((expr.callee === 'digitalWrite' || expr.callee === 'digitalRead') && expr.arguments.length >= 1) {
-          const pinArg = expr.arguments[0];
-          const pinName = this.extractPinName(pinArg);
-          if (pinName) {
-            const normalizedPin = /^\d+$/.test(pinName) ? 'D' + pinName : pinName;
-            if (!pinSupports('arduino_uno', normalizedPin, 'digital')) {
-              this.errors.push({
-                severity: 'error',
-                message: `Pin ${pinName} does not support digital capability`,
-                nodeId: expr.nodeId
-              });
-            }
+            this.validateCallPinCapability(expr.callee, pinName, effectiveNodeId);
           }
         }
         break;
       }
     }
+  }
+
+  private validateCallPinCapability(callee: string, rawPinName: string, nodeId?: string) {
+    if (!this.activeBoardId) return;
+    const boardId = this.activeBoardId;
+    const boardLabel = this.activeBoardName || boardId;
+    const resolvedPin = this.resolveBoardPinId(boardId, rawPinName);
+
+    if (callee === 'analogRead') {
+      if (!resolvedPin || (!pinSupports(boardId, resolvedPin, 'analog') && !pinSupports(boardId, resolvedPin, 'analog_in'))) {
+        this.pushDiagnostic(
+          'error',
+          'SEMANTIC_PIN_NO_ANALOG',
+          `Pin ${rawPinName} does not support analog input on ${boardLabel}`,
+          nodeId,
+          { nodeId, pinId: rawPinName }
+        );
+      }
+    } else if (callee === 'analogWrite') {
+      if (!resolvedPin || (!pinSupports(boardId, resolvedPin, 'pwm') && !pinSupports(boardId, resolvedPin, 'dac'))) {
+        this.pushDiagnostic(
+          'error',
+          'SEMANTIC_PIN_NO_PWM',
+          `Pin ${rawPinName} does not support PWM capability on ${boardLabel}`,
+          nodeId,
+          { nodeId, pinId: rawPinName }
+        );
+      }
+    } else if (callee === 'digitalWrite' || callee === 'tone' || callee === 'noTone') {
+      if (!resolvedPin || !pinSupports(boardId, resolvedPin, 'digital_out')) {
+        this.pushDiagnostic(
+          'error',
+          'SEMANTIC_PIN_NO_DIGITAL_OUTPUT',
+          `Pin ${rawPinName} does not support digital output capability on ${boardLabel}`,
+          nodeId,
+          { nodeId, pinId: rawPinName }
+        );
+      }
+    } else if (callee === 'digitalRead' || callee === 'pulseIn') {
+      if (!resolvedPin || !pinSupports(boardId, resolvedPin, 'digital_in')) {
+        this.pushDiagnostic(
+          'error',
+          'SEMANTIC_PIN_NO_DIGITAL_INPUT',
+          `Pin ${rawPinName} does not support digital input capability on ${boardLabel}`,
+          nodeId,
+          { nodeId, pinId: rawPinName }
+        );
+      }
+    }
+  }
+
+  private resolveBoardPinId(boardId: string, rawPinName: string): string | undefined {
+    const board = getBoard(boardId);
+    if (!board) return undefined;
+    const trimmed = rawPinName.trim();
+    if (!trimmed) return undefined;
+
+    if (board.pins[trimmed]) return trimmed;
+
+    if (/^\d+$/.test(trimmed)) {
+      const candidates = [`D${trimmed}`, `GPIO${trimmed}`, `GP${trimmed}`, `IO${trimmed}`];
+      for (const candidate of candidates) {
+        if (board.pins[candidate]) {
+          return candidate;
+        }
+      }
+    }
+
+    const upper = trimmed.toUpperCase();
+    for (const key of Object.keys(board.pins)) {
+      if (key.toUpperCase() === upper) {
+        return key;
+      }
+    }
+
+    return undefined;
   }
 
   private extractPinName(expr: ExpressionNode): string | null {

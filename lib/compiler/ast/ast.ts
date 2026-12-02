@@ -2,7 +2,7 @@ export type ASTNode = ProgramNode | StatementNode | ExpressionNode;
 
 export interface BaseASTNode {
   kind: string;
-  nodeId?: string; // Links back to React Flow Node ID for highlighting / debugging
+  nodeId?: string; // Links back to canonical graph node ID for diagnostics / debugging
 }
 
 export interface Parameter {
@@ -32,7 +32,18 @@ export type StatementNode =
   | IfStatementNode
   | ForLoopNode
   | ReturnStatementNode
+  | PeripheralOpNode
   | ExpressionStatementNode;
+
+export interface PeripheralOpNode extends BaseASTNode {
+  kind: 'PeripheralOp';
+  instanceName: string;
+  packageId: string;
+  op: string;
+  arguments: ExpressionNode[];
+  assignTo?: string;
+  varType?: string;
+}
 
 export interface BlockStatementNode extends BaseASTNode {
   kind: 'BlockStatement';

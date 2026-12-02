@@ -1,4 +1,4 @@
-import { Node, Edge } from '@xyflow/react';
+import type { GraphEdgeData, GraphNodeData } from '../api/types';
 import {
   ProgramNode,
   StatementNode,
@@ -11,13 +11,20 @@ import {
   ForLoopNode,
   ReturnStatementNode,
   ExpressionStatementNode,
+  PeripheralOpNode,
   Parameter,
   ProgramStatementNode,
   BinaryExpressionNode
 } from '../ast/ast';
 import { parseExpressionString } from './expressionParser';
-import { normalizeFlowGraph, normalizeFlowGraphNode } from './nodeNormalizer';
-import { expandComponentGraphs, cloneNode, cloneEdge, ComponentCompilationContext } from '../packages/componentExpander';
+import { normalizeFlowGraph, normalizeFlowGraphNode, normalizePackageId } from './nodeNormalizer';
+import {
+  expandComponentGraphs,
+  cloneNode,
+  cloneEdge,
+  sanitizeIdentifier,
+  ComponentCompilationContext,
+} from '../packages/componentExpander';
 import {
   validateFlowControl,
   FlowControlError,
@@ -29,23 +36,47 @@ import {
 export { FlowControlError, validateFlowControl };
 export type { FlowControlDiagnostic };
 
+function toBoundaryNode(node: GraphNodeData): any {
+  const nested = node.data && typeof node.data === 'object' ? node.data : {};
+  return {
+    ...node,
+    position: node.position ?? { x: 0, y: 0 },
+    data: {
+      ...nested,
+      ...(node.nodeType !== undefined && nested.nodeType === undefined ? { nodeType: node.nodeType } : {}),
+      ...(node.packageId !== undefined && nested.packageId === undefined ? { packageId: node.packageId } : {}),
+      ...(node.componentInstanceId !== undefined && nested.componentInstanceId === undefined
+        ? { componentInstanceId: node.componentInstanceId }
+        : {}),
+      ...(node.instanceName !== undefined && nested.instanceName === undefined
+        ? { instanceName: node.instanceName }
+        : {}),
+      ...(node.params !== undefined && nested.params === undefined ? { params: node.params } : {}),
+    },
+  };
+}
+
+function toBoundaryEdge(edge: GraphEdgeData): any {
+  return { ...edge };
+}
+
 export class GraphToASTCompiler {
   private visited: Set<string> = new Set();
-  private flowNodes: readonly Node[] = [];
-  private flowEdges: readonly Edge[] = [];
-  private subFlows: Record<string, { nodes: Node[]; edges: Edge[] }> = {};
+  private flowNodes: readonly GraphNodeData[] = [];
+  private flowEdges: readonly GraphEdgeData[] = [];
+  private subFlows: Record<string, { nodes: GraphNodeData[]; edges: GraphEdgeData[] }> = {};
   private functionSignatures: Record<string, { returnType: string; params: Parameter[] }> = {};
-  private schemaNodes: readonly Node[] = [];
-  private schemaEdges: readonly Edge[] = [];
+  private schemaNodes: readonly GraphNodeData[] = [];
+  private schemaEdges: readonly GraphEdgeData[] = [];
   private compilationContext?: ComponentCompilationContext;
 
   constructor(
-    flowNodes: Node[],
-    flowEdges: Edge[],
-    subFlows: Record<string, { nodes: Node[]; edges: Edge[] }> = {},
+    flowNodes: GraphNodeData[],
+    flowEdges: GraphEdgeData[],
+    subFlows: Record<string, { nodes: GraphNodeData[]; edges: GraphEdgeData[] }> = {},
     functionSignatures: Record<string, { returnType: string; params: Parameter[] }> = {},
-    schemaNodes: Node[] = [],
-    schemaEdges: Edge[] = [],
+    schemaNodes: GraphNodeData[] = [],
+    schemaEdges: GraphEdgeData[] = [],
     context?: ComponentCompilationContext
   ) {
     this.flowNodes = flowNodes;
@@ -59,29 +90,55 @@ export class GraphToASTCompiler {
 
   public compile(): ProgramNode {
     // 0. Boundary normalization: map legacy node aliases (gpio, sensor, delay ms, var<Sensor>) to canonical primitives/components
-    const normalized = normalizeFlowGraph(this.flowNodes as Node[], this.flowEdges as Edge[]);
-    const inputNodes = normalized.nodes.map(cloneNode);
-    const inputEdges = normalized.edges.map(cloneEdge);
+    const normalized = normalizeFlowGraph([...this.flowNodes], [...this.flowEdges]);
+    const inputNodes = normalized.nodes.map(n => cloneNode(toBoundaryNode(n)));
+    const inputEdges = normalized.edges.map(e => cloneEdge(toBoundaryEdge(e)));
 
-    const normalizedSubFlows: Record<string, { nodes: Node[]; edges: Edge[] }> = {};
+    const normalizedSubFlows: Record<string, { nodes: GraphNodeData[]; edges: GraphEdgeData[] }> = {};
     Object.entries(this.subFlows).forEach(([sfId, sf]) => {
       normalizedSubFlows[sfId] = normalizeFlowGraph(sf.nodes, sf.edges);
     });
+
+    // Preserve canonical peripheral_op primitives across componentExpander (which treats any node with packageId as a component)
+    const stashedPeripheralPkgIds = new Map<string, { dataPkg?: unknown; paramPkg?: unknown }>();
+    for (const n of inputNodes) {
+      const nData = n.data as Record<string, any> | undefined;
+      if (nData?.nodeType === 'peripheral_op') {
+        const dataPkg = nData.packageId;
+        const paramPkg = nData.params?.packageId;
+        if (dataPkg !== undefined || paramPkg !== undefined) {
+          stashedPeripheralPkgIds.set(n.id, { dataPkg, paramPkg });
+          delete nData.packageId;
+          if (nData.params) delete nData.params.packageId;
+        }
+      }
+    }
 
     // Expand component nodes passing schema graph and compilation context
     const expanded = expandComponentGraphs(
       inputNodes,
       inputEdges,
-      [...this.schemaNodes],
-      [...this.schemaEdges],
+      this.schemaNodes.map(toBoundaryNode),
+      this.schemaEdges.map(toBoundaryEdge),
       this.compilationContext
     );
 
-    const workingNodes = expanded.nodes;
-    const workingEdges = expanded.edges;
+    const workingNodes: GraphNodeData[] = (expanded.nodes as GraphNodeData[]).map(n => {
+      const stashed = stashedPeripheralPkgIds.get(n.id);
+      const nData = n.data as Record<string, any> | undefined;
+      if (stashed && nData) {
+        if (stashed.dataPkg !== undefined) nData.packageId = stashed.dataPkg as string;
+        if (stashed.paramPkg !== undefined) {
+          nData.params = (nData.params || {}) as Record<string, any>;
+          nData.params.packageId = stashed.paramPkg;
+        }
+      }
+      return n;
+    });
+    const workingEdges: GraphEdgeData[] = expanded.edges as GraphEdgeData[];
 
     // Validate control-flow primitives: enforce explicit flow_split / flow_converge and reject implicit fan-out/fan-in
-    const flowDiagnostics = validateFlowControl(workingNodes, workingEdges);
+    const flowDiagnostics = validateFlowControl(workingNodes.map(toBoundaryNode), workingEdges.map(toBoundaryEdge));
     const flowErrors = flowDiagnostics.filter(d => d.severity === 'error');
     if (flowErrors.length > 0) {
       const firstErr = flowErrors[0];
@@ -92,7 +149,7 @@ export class GraphToASTCompiler {
     }
 
     Object.entries(normalizedSubFlows).forEach(([, sf]) => {
-      const sfDiagnostics = validateFlowControl(sf.nodes, sf.edges);
+      const sfDiagnostics = validateFlowControl(sf.nodes.map(toBoundaryNode), sf.edges.map(toBoundaryEdge));
       const sfErrors = sfDiagnostics.filter(d => d.severity === 'error');
       if (sfErrors.length > 0) {
         const firstErr = sfErrors[0];
@@ -206,8 +263,8 @@ export class GraphToASTCompiler {
 
   public compileBlock(
     startNodeId: string | undefined,
-    nodes: Node[] = [...this.flowNodes],
-    edges: Edge[] = [...this.flowEdges],
+    nodes: GraphNodeData[] = [...this.flowNodes],
+    edges: GraphEdgeData[] = [...this.flowEdges],
     options?: { stopAtNodeId?: string }
   ): BlockStatementNode {
     const body: StatementNode[] = [];
@@ -405,9 +462,78 @@ export class GraphToASTCompiler {
             arguments: [parseExpressionString(pin, currentId)]
           }
         } as VariableDeclarationNode);
+      } else if (type === 'tone') {
+        const pin = String(data?.params?.pin ?? '8');
+        const freq = String(data?.params?.frequency ?? data?.params?.freq ?? '1000');
+        const duration = data?.params?.duration;
+        const toneArgs: ExpressionNode[] = [
+          parseExpressionString(pin, currentId),
+          parseExpressionString(freq, currentId)
+        ];
+        if (duration !== undefined && duration !== null && String(duration).trim() !== '') {
+          toneArgs.push(parseExpressionString(String(duration), currentId));
+        }
+        body.push({
+          kind: 'ExpressionStatement',
+          nodeId: currentId,
+          expression: {
+            kind: 'CallExpression',
+            nodeId: currentId,
+            callee: 'tone',
+            arguments: toneArgs
+          }
+        } as ExpressionStatementNode);
+      } else if (type === 'no_tone') {
+        const pin = String(data?.params?.pin ?? '8');
+        body.push({
+          kind: 'ExpressionStatement',
+          nodeId: currentId,
+          expression: {
+            kind: 'CallExpression',
+            nodeId: currentId,
+            callee: 'noTone',
+            arguments: [parseExpressionString(pin, currentId)]
+          }
+        } as ExpressionStatementNode);
+      } else if (type === 'peripheral_op') {
+        const rawPkgId = data?.params?.packageId || data?.packageId || '';
+        const packageId = normalizePackageId(rawPkgId ? String(rawPkgId) : 'peripheral') || 'peripheral';
+        const compInstanceId = data?.params?.componentInstanceId || data?.componentInstanceId || currentId;
+        const rawInstanceName = data?.params?.instanceName || data?.instanceName;
+        const instanceName = rawInstanceName
+          ? sanitizeIdentifier(String(rawInstanceName))
+          : sanitizeIdentifier(`${packageId}_${compInstanceId}`);
+        const op = String(data?.params?.op || data?.params?.operation || data?.params?.method || 'exec');
+        const rawArgs = data?.params?.args ?? data?.params?.arguments;
+        let args: ExpressionNode[] = [];
+        if (Array.isArray(rawArgs)) {
+          args = rawArgs.map((arg: unknown) => {
+            if (arg && typeof arg === 'object' && 'kind' in (arg as Record<string, unknown>)) {
+              return arg as ExpressionNode;
+            }
+            return parseExpressionString(String(arg ?? '0'), currentId);
+          });
+        } else if (typeof rawArgs === 'string' && rawArgs.trim() !== '') {
+          args = this.parsePrintArguments(rawArgs).map(part => parseExpressionString(part, currentId));
+        } else if (data?.params?.value !== undefined && String(data.params.value).trim() !== '') {
+          args = [parseExpressionString(String(data.params.value), currentId)];
+        }
+        const rawAssignTo = data?.params?.assignTo || data?.params?.target || data?.params?.var;
+        const assignTo = rawAssignTo ? String(rawAssignTo).trim() : undefined;
+        const varType = data?.params?.varType || data?.params?.returnType;
+        body.push({
+          kind: 'PeripheralOp',
+          nodeId: currentId,
+          instanceName,
+          packageId,
+          op,
+          arguments: args,
+          ...(assignTo ? { assignTo } : {}),
+          ...(varType ? { varType: String(varType) } : {})
+        } as PeripheralOpNode);
       } else if (type === 'component') {
         throw new Error(
-          `Unexpanded component node encountered during AST compilation: "${currentId}" (${data?.label || 'Component'}, package: "${data?.params?.packageId || data?.packageId || 'unknown'}"). Components must be expanded into canonical primitives before code generation.`
+          `Unexpanded component node encountered during AST compilation: "${currentId}" (instance: "${data?.instanceName || currentId}", package: "${data?.params?.packageId || data?.packageId || 'unknown'}"). Components must be expanded into canonical primitives before code generation.`
         );
       } else if (type === 'function' || type === 'function_call') {
         const fnName = type === 'function_call' ? (data?.params?.functionName || '') : (data?.params?.name || 'myFn');
@@ -431,7 +557,14 @@ export class GraphToASTCompiler {
               const srcNode = nodes.find(n => n.id === edge.source);
               if (srcNode) {
                 const srcData = srcNode.data as any;
-                const srcVar = srcData?.params?.var || srcData?.params?.assignTo || srcData?.label || 'val';
+                const srcVar =
+                  srcData?.params?.target ||
+                  srcData?.params?.var ||
+                  srcData?.params?.assignTo ||
+                  srcData?.params?.name ||
+                  srcData?.instanceName ||
+                  srcNode.instanceName ||
+                  'val';
                 return parseExpressionString(srcVar, currentId);
               }
             }
@@ -498,7 +631,9 @@ export class GraphToASTCompiler {
         // Check if both branches converge at a downstream flow_converge node
         const branchTargets = [trueEdge?.target, falseEdge?.target].filter(Boolean) as string[];
         const convergeNodeId =
-          branchTargets.length > 0 ? findCommonConvergeNodeForTargets(branchTargets, nodes, edges) : undefined;
+          branchTargets.length > 0
+            ? findCommonConvergeNodeForTargets(branchTargets, nodes.map(toBoundaryNode), edges.map(toBoundaryEdge))
+            : undefined;
 
         const consequentCompiler = new GraphToASTCompiler(
           nodes, 
@@ -554,7 +689,7 @@ export class GraphToASTCompiler {
         const rawCount = data?.params?.branchCount;
         const parsed = Number(rawCount);
         const branchCount = Number.isInteger(parsed) && parsed >= 1 ? parsed : 0;
-        const convergeNodeId = findCommonConvergeNode(currentId, nodes, edges);
+        const convergeNodeId = findCommonConvergeNode(currentId, nodes.map(toBoundaryNode), edges.map(toBoundaryEdge));
 
         for (let i = 0; i < branchCount; i++) {
           const branchEdge = edges.find(
@@ -661,7 +796,7 @@ export class GraphToASTCompiler {
         continue;
       } else if (type !== 'start') {
         throw new Error(
-          `Unsupported or unexpanded node type encountered during AST compilation: "${type}" (nodeId: "${currentId}", label: "${data?.label || type}"). All components must expand to canonical primitives.`
+          `Unsupported or unexpanded node type encountered during AST compilation: "${type}" (nodeId: "${currentId}", instance: "${data?.instanceName || currentId}"). All components must expand to canonical primitives.`
         );
       }
 
