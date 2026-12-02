@@ -74,7 +74,7 @@ export function tokenize(input: string): Token[] {
     }
 
     // Single char operators
-    if (['>', '<', '+', '-', '*', '/', '!'].includes(char)) {
+    if (['>', '<', '+', '-', '*', '/', '%', '!'].includes(char)) {
       tokens.push({ type: 'OPERATOR', value: char });
       i++;
       continue;
@@ -273,7 +273,7 @@ export class ExpressionParser {
   private factor(): ExpressionNode {
     let expr = this.unary();
 
-    while (this.matchAnyOperator(['*', '/'])) {
+    while (this.matchAnyOperator(['*', '/', '%'])) {
       const operator = this.previous().value;
       const right = this.unary();
       expr = {
