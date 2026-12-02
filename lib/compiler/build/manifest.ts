@@ -116,20 +116,63 @@ const BOARD_AND_TARGET_PROFILES: Record<string, TargetBuildProfile> = {
       uploadProtocol: 'picotool',
     },
   },
+  esp32_idf: {
+    envName: 'esp32_idf',
+    pioPlatform: 'espressif32',
+    pioBoard: 'esp32dev',
+    pioFramework: 'espidf',
+    fqbn: 'esp32:esp32:esp32',
+    arduinoPlatform: 'esp32:esp32',
+    monitorSpeed: 115200,
+    toolchain: {
+      framework: 'esp-idf',
+      compiler: 'xtensa-esp32-elf-gcc',
+      uploadProtocol: 'esptool',
+    },
+  },
+  stm32_hal: {
+    envName: 'stm32_hal',
+    pioPlatform: 'ststm32',
+    pioBoard: 'bluepill_f103c8',
+    pioFramework: 'stm32cube',
+    fqbn: 'STMicroelectronics:stm32:GenF1',
+    arduinoPlatform: 'STMicroelectronics:stm32',
+    monitorSpeed: 115200,
+    toolchain: {
+      framework: 'stm32cube',
+      compiler: 'arm-none-eabi-gcc',
+      uploadProtocol: 'stlink',
+    },
+  },
   generic: {
     envName: 'generic',
-    pioPlatform: 'atmelavr',
-    pioBoard: 'uno',
+    pioPlatform: 'generic',
+    pioBoard: 'generic',
     pioFramework: 'arduino',
-    fqbn: 'arduino:avr:uno',
-    arduinoPlatform: 'arduino:avr',
+    fqbn: 'generic:generic:generic',
+    arduinoPlatform: 'generic:generic',
     monitorSpeed: 9600,
     toolchain: {
-      framework: 'arduino',
+      framework: 'generic',
       compiler: 'c++',
       uploadProtocol: 'serial',
     },
   },
+};
+
+const BOARD_ALIAS_PROFILES: Record<string, string> = {
+  arduino_uno: 'arduino_uno',
+  'arduino-uno': 'arduino_uno',
+  arduino_mega: 'arduino_mega',
+  arduino_mega_2560: 'arduino_mega',
+  esp32: 'esp32_arduino',
+  esp32_devkit_c: 'esp32_arduino',
+  nodemcu_v2: 'esp8266_arduino',
+  esp8266: 'esp8266_arduino',
+  stm32_bluepill: 'stm32_arduino',
+  stm32: 'stm32_arduino',
+  raspberry_pi_pico: 'pico_sdk',
+  rp2040: 'pico_sdk',
 };
 
 function sanitizeProjectSlug(projectName: string): string {
@@ -144,10 +187,22 @@ function sanitizeProjectSlug(projectName: string): string {
 function resolveBuildProfile(hardware: ResolvedHardwareContract): TargetBuildProfile {
   const targetKey = (hardware.targetId || '').toLowerCase().replace(/-/g, '_');
   const boardKey = (hardware.boardId || '').toLowerCase().replace(/-/g, '_');
-  return (
-    BOARD_AND_TARGET_PROFILES[targetKey] ||
-    BOARD_AND_TARGET_PROFILES[boardKey] ||
-    BOARD_AND_TARGET_PROFILES.generic
+
+  if (targetKey !== 'generic' && BOARD_AND_TARGET_PROFILES[targetKey]) {
+    return BOARD_AND_TARGET_PROFILES[targetKey];
+  }
+
+  const mappedBoardProfile = BOARD_ALIAS_PROFILES[boardKey];
+  if (mappedBoardProfile && BOARD_AND_TARGET_PROFILES[mappedBoardProfile]) {
+    return BOARD_AND_TARGET_PROFILES[mappedBoardProfile];
+  }
+
+  if (targetKey === 'generic') {
+    return BOARD_AND_TARGET_PROFILES.generic;
+  }
+
+  throw new Error(
+    `Build manifest profile unavailable for board "${hardware.boardId}" and target "${hardware.targetId}".`
   );
 }
 

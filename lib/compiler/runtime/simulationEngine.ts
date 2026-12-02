@@ -358,8 +358,12 @@ export class SimulationEngine {
       return { currentNodeId: null, done: true };
     }
 
+    if (frame.loopState) {
+      return this.stepLoopFrame(frame);
+    }
+
     if (frame.currentStatementIndex >= frame.statements.length) {
-      this.callStack.pop();
+      this.popFrameAndSync();
       if (this.callStack.length === 0) {
         this.isRunning = false;
         return { currentNodeId: null, done: true };
@@ -494,7 +498,7 @@ export class SimulationEngine {
         } else if (stmt.init.kind === 'Assign') {
           loopVars[stmt.init.target] = this.evaluateIR(stmt.init.value, frame.variables);
         }
-        this.pushFrame('for_loop', [stmt], loopVars);
+        this.pushFrame('for_loop', [], loopVars);
         const loopFrame = this.getCurrentFrame()!;
         loopFrame.loopState = {
           init: true,
@@ -576,7 +580,7 @@ export class SimulationEngine {
         const startVal = this.evaluate((stmt.init as any).value, frame.variables);
         loopVars[loopVarName] = startVal;
 
-        this.pushFrame('for_loop', [stmt], loopVars);
+        this.pushFrame('for_loop', [], loopVars);
         const loopFrame = this.getCurrentFrame()!;
         loopFrame.loopState = {
           init: true,
@@ -733,30 +737,62 @@ export class SimulationEngine {
       }
     }
 
-    if (frame.loopState) {
-      const state = frame.loopState;
+    return { currentNodeId: nodeId, done: false };
+  }
+
+  private stepLoopFrame(frame: StackFrame): {
+    currentNodeId: string | null;
+    done: boolean;
+    error?: string;
+    log?: string;
+    delayMs?: number;
+  } {
+    const state = frame.loopState!;
+    try {
+      if (!state.init) {
+        const updateStmt = state.updateExpr;
+        if (updateStmt?.kind === 'Assignment') {
+          frame.variables[updateStmt.name] = this.evaluate(updateStmt.value, frame.variables);
+        } else if (updateStmt?.kind === 'Assign') {
+          frame.variables[updateStmt.target] = this.evaluateIR(updateStmt.value, frame.variables);
+        } else if (updateStmt?.kind === 'Expr') {
+          this.evaluateIR(updateStmt.expression, frame.variables);
+        } else if (updateStmt && 'kind' in updateStmt) {
+          this.evaluateAnyExpr(updateStmt, frame.variables);
+        }
+      }
+      state.init = false;
+
       const checkCond = this.evaluateAnyExpr(state.conditionExpr, frame.variables);
       if (checkCond) {
-        frame.currentStatementIndex--;
+        this.pushFrame('loop_body', state.bodyStatements || [], frame.variables);
+        return this.step();
+      }
 
-        if (!state.init) {
-          const updateStmt = state.updateExpr;
-          if (updateStmt?.kind === 'Assignment') {
-            frame.variables[updateStmt.name] = this.evaluate(updateStmt.value, frame.variables);
-          } else if (updateStmt?.kind === 'Assign') {
-            frame.variables[updateStmt.target] = this.evaluateIR(updateStmt.value, frame.variables);
+      this.popFrameAndSync();
+      if (this.callStack.length === 0) {
+        this.isRunning = false;
+        return { currentNodeId: null, done: true };
+      }
+      return this.step();
+    } catch (e: any) {
+      return { currentNodeId: null, done: false, error: e?.message || String(e) };
+    }
+  }
+
+  private popFrameAndSync(): void {
+    const popped = this.callStack.pop();
+    if (!popped) return;
+    if (popped.functionName === 'if_true' || popped.functionName === 'if_false' || popped.functionName === 'loop_body' || popped.functionName === 'for_loop') {
+      const parent = this.getCurrentFrame();
+      if (parent) {
+        for (const key of Object.keys(parent.variables)) {
+          if (key in popped.variables) {
+            parent.variables[key] = popped.variables[key];
           }
         }
-        state.init = false;
-
-        this.pushFrame('loop_body', state.bodyStatements || [], frame.variables);
-      } else {
-        this.callStack.pop();
       }
-      return { currentNodeId: nodeId, done: false };
     }
-
-    return { currentNodeId: nodeId, done: false };
   }
 
   private invokeUserFunction(
