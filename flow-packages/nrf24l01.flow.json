@@ -1,0 +1,70 @@
+{
+  "id": "nrf24l01",
+  "name": "NRF24L01",
+  "version": "1.0.0",
+  "entry": "rf_write",
+  "exit": "return_rf",
+  "packagePins": {
+    "vcc": { "signal": "power" },
+    "gnd": { "signal": "ground" },
+    "ce": { "signal": "digital_input" },
+    "csn": { "signal": "digital_input" },
+    "sck": { "signal": "spi" },
+    "mosi": { "signal": "spi" },
+    "miso": { "signal": "spi" }
+  },
+  "outputs": {
+    "rxPayload": { "type": "string" }
+  },
+  "nodes": [
+    {
+      "id": "start",
+      "type": "baseNode",
+      "position": { "x": 100, "y": 200 },
+      "data": { "label": "Start", "nodeType": "start", "params": {} }
+    },
+    {
+      "id": "rf_write",
+      "type": "baseNode",
+      "position": { "x": 340, "y": 200 },
+      "data": {
+        "label": "RF24 Write",
+        "nodeType": "peripheral_op",
+        "params": {
+          "op": "rfWrite",
+          "args": ["$payload"]
+        }
+      }
+    },
+    {
+      "id": "rf_read",
+      "type": "baseNode",
+      "position": { "x": 580, "y": 200 },
+      "data": {
+        "label": "RF24 Read",
+        "nodeType": "peripheral_op",
+        "params": {
+          "op": "rfRead",
+          "args": [],
+          "assignTo": "rxPayload",
+          "outputType": "string"
+        }
+      }
+    },
+    {
+      "id": "return_rf",
+      "type": "baseNode",
+      "position": { "x": 820, "y": 200 },
+      "data": {
+        "label": "Return",
+        "nodeType": "return",
+        "params": { "value": "rxPayload" }
+      }
+    }
+  ],
+  "edges": [
+    { "id": "e-start-write", "source": "start", "target": "rf_write", "sourceHandle": "flow", "targetHandle": "flow" },
+    { "id": "e-write-read", "source": "rf_write", "target": "rf_read", "sourceHandle": "flow", "targetHandle": "flow" },
+    { "id": "e-read-return", "source": "rf_read", "target": "return_rf", "sourceHandle": "flow", "targetHandle": "flow" }
+  ]
+}

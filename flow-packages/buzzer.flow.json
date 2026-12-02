@@ -1,0 +1,55 @@
+{
+  "id": "buzzer",
+  "name": "Buzzer",
+  "version": "1.0.0",
+  "entry": "play_tone",
+  "exit": "stop_tone",
+  "packagePins": {
+    "pos": { "signal": "digital_input" },
+    "neg": { "signal": "ground" }
+  },
+  "outputs": {},
+  "nodes": [
+    {
+      "id": "start",
+      "type": "baseNode",
+      "position": { "x": 100, "y": 200 },
+      "data": { "label": "Start", "nodeType": "start", "params": {} }
+    },
+    {
+      "id": "play_tone",
+      "type": "baseNode",
+      "position": { "x": 340, "y": 200 },
+      "data": {
+        "label": "Tone",
+        "nodeType": "tone",
+        "params": { "pin": "$pos", "frequency": "$frequency", "duration": "$duration" }
+      }
+    },
+    {
+      "id": "wait_tone",
+      "type": "baseNode",
+      "position": { "x": 580, "y": 200 },
+      "data": {
+        "label": "Delay",
+        "nodeType": "delay",
+        "params": { "duration": "$duration", "unit": "ms" }
+      }
+    },
+    {
+      "id": "stop_tone",
+      "type": "baseNode",
+      "position": { "x": 820, "y": 200 },
+      "data": {
+        "label": "No Tone",
+        "nodeType": "no_tone",
+        "params": { "pin": "$pos" }
+      }
+    }
+  ],
+  "edges": [
+    { "id": "e-start-tone", "source": "start", "target": "play_tone", "sourceHandle": "flow", "targetHandle": "flow" },
+    { "id": "e-tone-delay", "source": "play_tone", "target": "wait_tone", "sourceHandle": "flow", "targetHandle": "flow" },
+    { "id": "e-delay-notone", "source": "wait_tone", "target": "stop_tone", "sourceHandle": "flow", "targetHandle": "flow" }
+  ]
+}

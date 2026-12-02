@@ -1,4 +1,12 @@
 import { PackageDefinition } from '../types';
+import nrf24FlowJson from '../../../../flow-packages/nrf24l01.flow.json';
+
+const NRF24_SUBFLOW_GRAPH = {
+  entry: (nrf24FlowJson as any).entry || 'rf_write',
+  exit: (nrf24FlowJson as any).exit || 'return_rf',
+  nodes: (nrf24FlowJson as any).nodes || [],
+  edges: (nrf24FlowJson as any).edges || [],
+};
 
 export const NRF24L01Package: PackageDefinition = {
   id: 'nrf24l01',
@@ -23,7 +31,14 @@ export const NRF24L01Package: PackageDefinition = {
     { id: 'miso', label: 'MISO', signal: 'spi',           required: true },
   ],
 
-  outputs: [],
+  outputs: [
+    {
+      id: 'rxPayload',
+      label: 'Received Payload',
+      type: 'string',
+      description: 'Payload data received from the NRF24L01 radio pipe',
+    },
+  ],
 
   properties: [
     {
@@ -42,18 +57,89 @@ export const NRF24L01Package: PackageDefinition = {
       defaultValue: '00001',
       description: '5-character pipe address string — must match on both ends',
     },
+    {
+      id: 'payload',
+      label: 'Transmit Payload',
+      type: 'string',
+      defaultValue: '',
+      description: 'Payload data to transmit over RF24',
+    },
   ],
 
   dependencies: {
     includes: ['SPI.h', 'nRF24L01.h', 'RF24.h'],
-    globals:  ['RF24 radio($ce, $csn)'],
+    globals:  ['RF24 radio($ce, $csn);'],
     setup: [
-      'radio.begin()',
-      'radio.setChannel($channel)',
-      'radio.openWritingPipe((byte*)$address, 5)',
-      'radio.setPALevel(RF24_PA_LOW)',
+      'radio.begin();',
+      'radio.setChannel($channel);',
+      'radio.openWritingPipe((byte*)"$address", 5);',
+      'radio.setPALevel(RF24_PA_LOW);',
     ],
   },
 
-  implementation: { strategy: 'builtin', type: 'builtin' },
+  implementations: {
+    arduino_uno: {
+      strategy: 'graph',
+      version: 1,
+      entry: NRF24_SUBFLOW_GRAPH.entry,
+      exit: NRF24_SUBFLOW_GRAPH.exit,
+      graph: NRF24_SUBFLOW_GRAPH,
+      subflow: NRF24_SUBFLOW_GRAPH,
+      dependencies: {
+        includes: ['SPI.h', 'nRF24L01.h', 'RF24.h'],
+        globals:  ['RF24 radio($ce, $csn);'],
+        setup: [
+          'radio.begin();',
+          'radio.setChannel($channel);',
+          'radio.openWritingPipe((byte*)"$address", 5);',
+          'radio.setPALevel(RF24_PA_LOW);',
+        ],
+      },
+    },
+    esp32_arduino: {
+      strategy: 'graph',
+      version: 1,
+      entry: NRF24_SUBFLOW_GRAPH.entry,
+      exit: NRF24_SUBFLOW_GRAPH.exit,
+      graph: NRF24_SUBFLOW_GRAPH,
+      subflow: NRF24_SUBFLOW_GRAPH,
+      dependencies: {
+        includes: ['SPI.h', 'nRF24L01.h', 'RF24.h'],
+        globals:  ['RF24 radio($ce, $csn);'],
+        setup: [
+          'radio.begin();',
+          'radio.setChannel($channel);',
+          'radio.openWritingPipe((byte*)"$address", 5);',
+          'radio.setPALevel(RF24_PA_LOW);',
+        ],
+      },
+    },
+    generic: {
+      strategy: 'graph',
+      version: 1,
+      entry: NRF24_SUBFLOW_GRAPH.entry,
+      exit: NRF24_SUBFLOW_GRAPH.exit,
+      graph: NRF24_SUBFLOW_GRAPH,
+      subflow: NRF24_SUBFLOW_GRAPH,
+      dependencies: {
+        includes: ['SPI.h', 'nRF24L01.h', 'RF24.h'],
+        globals:  ['RF24 radio($ce, $csn);'],
+        setup: [
+          'radio.begin();',
+          'radio.setChannel($channel);',
+          'radio.openWritingPipe((byte*)"$address", 5);',
+          'radio.setPALevel(RF24_PA_LOW);',
+        ],
+      },
+    },
+  },
+
+  implementation: {
+    strategy: 'graph',
+    version: 1,
+    entry: NRF24_SUBFLOW_GRAPH.entry,
+    exit: NRF24_SUBFLOW_GRAPH.exit,
+    graph: NRF24_SUBFLOW_GRAPH,
+    subflow: NRF24_SUBFLOW_GRAPH,
+  },
 };

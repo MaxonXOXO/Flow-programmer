@@ -1,4 +1,4 @@
-import type { Node, Edge } from '@xyflow/react';
+import type { GraphNodeData, GraphEdgeData } from '../api/types';
 import type { 
   ComponentCategory, 
   SignalType, 
@@ -42,6 +42,9 @@ export const CANONICAL_PRIMITIVE_TYPES = [
   'function_call',
   'print',
   'input',
+  'tone',
+  'no_tone',
+  'peripheral_op',
 ] as const;
 
 export type CanonicalPrimitiveType = typeof CANONICAL_PRIMITIVE_TYPES[number];
@@ -120,9 +123,9 @@ export interface ComponentSubflowContract {
   /** ID of explicit exit node in nodes array */
   exit: string;
   /** Canonical primitive nodes */
-  nodes: Node[];
+  nodes: GraphNodeData[];
   /** Flow execution edges */
-  edges: Edge[];
+  edges: GraphEdgeData[];
 }
 
 /**

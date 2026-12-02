@@ -1,0 +1,66 @@
+{
+  "id": "oled_display",
+  "name": "OLED Display",
+  "version": "1.0.0",
+  "entry": "oled_set_cursor",
+  "exit": "oled_display",
+  "packagePins": {
+    "vcc": { "signal": "power" },
+    "sda": { "signal": "i2c" },
+    "scl": { "signal": "i2c" },
+    "gnd": { "signal": "ground" }
+  },
+  "outputs": {},
+  "nodes": [
+    {
+      "id": "start",
+      "type": "baseNode",
+      "position": { "x": 100, "y": 200 },
+      "data": { "label": "Start", "nodeType": "start", "params": {} }
+    },
+    {
+      "id": "oled_set_cursor",
+      "type": "baseNode",
+      "position": { "x": 340, "y": 200 },
+      "data": {
+        "label": "OLED Set Cursor",
+        "nodeType": "peripheral_op",
+        "params": {
+          "op": "setCursor",
+          "args": ["$col", "$row", "$size"]
+        }
+      }
+    },
+    {
+      "id": "oled_print",
+      "type": "baseNode",
+      "position": { "x": 580, "y": 200 },
+      "data": {
+        "label": "OLED Print",
+        "nodeType": "peripheral_op",
+        "params": {
+          "op": "print",
+          "args": ["$text"]
+        }
+      }
+    },
+    {
+      "id": "oled_display",
+      "type": "baseNode",
+      "position": { "x": 820, "y": 200 },
+      "data": {
+        "label": "OLED Display",
+        "nodeType": "peripheral_op",
+        "params": {
+          "op": "display",
+          "args": []
+        }
+      }
+    }
+  ],
+  "edges": [
+    { "id": "e-start-cursor", "source": "start", "target": "oled_set_cursor", "sourceHandle": "flow", "targetHandle": "flow" },
+    { "id": "e-cursor-print", "source": "oled_set_cursor", "target": "oled_print", "sourceHandle": "flow", "targetHandle": "flow" },
+    { "id": "e-print-display", "source": "oled_print", "target": "oled_display", "sourceHandle": "flow", "targetHandle": "flow" }
+  ]
+}

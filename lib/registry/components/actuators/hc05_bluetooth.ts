@@ -1,4 +1,12 @@
 import { PackageDefinition } from '../types';
+import hc05FlowJson from '../../../../flow-packages/hc05_bluetooth.flow.json';
+
+const HC05_SUBFLOW_GRAPH = {
+  entry: (hc05FlowJson as any).entry || 'bt_write',
+  exit: (hc05FlowJson as any).exit || 'return_bt',
+  nodes: (hc05FlowJson as any).nodes || [],
+  edges: (hc05FlowJson as any).edges || [],
+};
 
 export const HC05BluetoothPackage: PackageDefinition = {
   id: 'hc05_bluetooth',
@@ -20,7 +28,14 @@ export const HC05BluetoothPackage: PackageDefinition = {
     { id: 'rx',  label: 'RX',  signal: 'uart',   required: true },
   ],
 
-  outputs: [],
+  outputs: [
+    {
+      id: 'receivedData',
+      label: 'Received Data',
+      type: 'string',
+      description: 'Incoming serial data received from the HC-05 module',
+    },
+  ],
 
   properties: [
     {
@@ -36,13 +51,69 @@ export const HC05BluetoothPackage: PackageDefinition = {
       ],
       description: "Serial communication speed — must match the module's configured baud rate",
     },
+    {
+      id: 'message',
+      label: 'Transmit Message',
+      type: 'string',
+      defaultValue: '',
+      description: 'Message payload to send over Bluetooth UART',
+    },
   ],
 
   dependencies: {
     includes: ['SoftwareSerial.h'],
-    globals:  ['SoftwareSerial bt($rx, $tx)'],
-    setup:    ['bt.begin($baudRate)'],
+    globals:  ['SoftwareSerial bt($rx, $tx);'],
+    setup:    ['bt.begin($baudRate);'],
   },
 
-  implementation: { strategy: 'builtin', type: 'builtin' },
+  implementations: {
+    arduino_uno: {
+      strategy: 'graph',
+      version: 1,
+      entry: HC05_SUBFLOW_GRAPH.entry,
+      exit: HC05_SUBFLOW_GRAPH.exit,
+      graph: HC05_SUBFLOW_GRAPH,
+      subflow: HC05_SUBFLOW_GRAPH,
+      dependencies: {
+        includes: ['SoftwareSerial.h'],
+        globals:  ['SoftwareSerial bt($rx, $tx);'],
+        setup:    ['bt.begin($baudRate);'],
+      },
+    },
+    esp32_arduino: {
+      strategy: 'graph',
+      version: 1,
+      entry: HC05_SUBFLOW_GRAPH.entry,
+      exit: HC05_SUBFLOW_GRAPH.exit,
+      graph: HC05_SUBFLOW_GRAPH,
+      subflow: HC05_SUBFLOW_GRAPH,
+      dependencies: {
+        includes: [],
+        globals:  [],
+        setup:    ['Serial2.begin($baudRate, SERIAL_8N1, $rx, $tx);'],
+      },
+    },
+    generic: {
+      strategy: 'graph',
+      version: 1,
+      entry: HC05_SUBFLOW_GRAPH.entry,
+      exit: HC05_SUBFLOW_GRAPH.exit,
+      graph: HC05_SUBFLOW_GRAPH,
+      subflow: HC05_SUBFLOW_GRAPH,
+      dependencies: {
+        includes: ['SoftwareSerial.h'],
+        globals:  ['SoftwareSerial bt($rx, $tx);'],
+        setup:    ['bt.begin($baudRate);'],
+      },
+    },
+  },
+
+  implementation: {
+    strategy: 'graph',
+    version: 1,
+    entry: HC05_SUBFLOW_GRAPH.entry,
+    exit: HC05_SUBFLOW_GRAPH.exit,
+    graph: HC05_SUBFLOW_GRAPH,
+    subflow: HC05_SUBFLOW_GRAPH,
+  },
 };

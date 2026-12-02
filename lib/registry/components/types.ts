@@ -188,6 +188,8 @@ export interface PackageGraphInstance {
   dirty: boolean;
   /** Optional target identifier */
   targetId?: TargetId;
+  /** Deterministic compiler instance symbol */
+  instanceName?: string;
   /** Optional package version */
   packageVersion?: string;
 }

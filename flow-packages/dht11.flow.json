@@ -1,0 +1,71 @@
+{
+  "id": "dht11",
+  "name": "DHT Sensor",
+  "version": "1.0.0",
+  "entry": "read_temperature",
+  "exit": "return_dht",
+  "packagePins": {
+    "vcc": { "signal": "power" },
+    "data": { "signal": "digital_output" },
+    "gnd": { "signal": "ground" }
+  },
+  "outputs": {
+    "temperature": { "type": "float" },
+    "humidity": { "type": "float" }
+  },
+  "nodes": [
+    {
+      "id": "start",
+      "type": "baseNode",
+      "position": { "x": 100, "y": 200 },
+      "data": { "label": "Start", "nodeType": "start", "params": {} }
+    },
+    {
+      "id": "read_temperature",
+      "type": "baseNode",
+      "position": { "x": 340, "y": 200 },
+      "data": {
+        "label": "Read Temperature",
+        "nodeType": "peripheral_op",
+        "params": {
+          "op": "readTemperature",
+          "pin": "$data",
+          "args": [],
+          "assignTo": "temperature",
+          "outputType": "float"
+        }
+      }
+    },
+    {
+      "id": "read_humidity",
+      "type": "baseNode",
+      "position": { "x": 580, "y": 200 },
+      "data": {
+        "label": "Read Humidity",
+        "nodeType": "peripheral_op",
+        "params": {
+          "op": "readHumidity",
+          "pin": "$data",
+          "args": [],
+          "assignTo": "humidity",
+          "outputType": "float"
+        }
+      }
+    },
+    {
+      "id": "return_dht",
+      "type": "baseNode",
+      "position": { "x": 820, "y": 200 },
+      "data": {
+        "label": "Return",
+        "nodeType": "return",
+        "params": { "value": "temperature" }
+      }
+    }
+  ],
+  "edges": [
+    { "id": "e-start-temp", "source": "start", "target": "read_temperature", "sourceHandle": "flow", "targetHandle": "flow" },
+    { "id": "e-temp-hum", "source": "read_temperature", "target": "read_humidity", "sourceHandle": "flow", "targetHandle": "flow" },
+    { "id": "e-hum-return", "source": "read_humidity", "target": "return_dht", "sourceHandle": "flow", "targetHandle": "flow" }
+  ]
+}

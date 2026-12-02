@@ -1,4 +1,12 @@
 import { PackageDefinition } from '../types';
+import flameSensorFlowJson from '../../../../flow-packages/flame_sensor.flow.json';
+
+const FLAME_SENSOR_SUBFLOW_GRAPH = {
+  entry: (flameSensorFlowJson as any).entry || 'read_flame_digital',
+  exit: (flameSensorFlowJson as any).exit || 'return_flame',
+  nodes: (flameSensorFlowJson as any).nodes || [],
+  edges: (flameSensorFlowJson as any).edges || [],
+};
 
 export const FlameSensorPackage: PackageDefinition = {
   id: 'flame_sensor',
@@ -15,8 +23,8 @@ export const FlameSensorPackage: PackageDefinition = {
 
   pins: [
     { id: 'vcc', label: 'VCC', signal: 'power',          required: true },
-    { id: 'do',  label: 'D0',  signal: 'digital_output', required: false },
-    { id: 'ao',  label: 'A0',  signal: 'analog_output',  required: false },
+    { id: 'do',  label: 'D0',  signal: 'digital_output', required: true },
+    { id: 'ao',  label: 'A0',  signal: 'analog_output',  required: true },
     { id: 'gnd', label: 'GND', signal: 'ground',         required: true },
   ],
 
@@ -30,8 +38,45 @@ export const FlameSensorPackage: PackageDefinition = {
   dependencies: {
     includes: [],
     globals:  [],
-    setup:    [],
+    setup: [
+      'pinMode($do, INPUT);',
+      'pinMode($ao, INPUT);',
+    ],
   },
 
-  implementation: { strategy: 'builtin', type: 'builtin' },
+  implementations: {
+    arduino_uno: {
+      strategy: 'graph',
+      version: 1,
+      entry: FLAME_SENSOR_SUBFLOW_GRAPH.entry,
+      exit: FLAME_SENSOR_SUBFLOW_GRAPH.exit,
+      graph: FLAME_SENSOR_SUBFLOW_GRAPH,
+      subflow: FLAME_SENSOR_SUBFLOW_GRAPH,
+    },
+    esp32_arduino: {
+      strategy: 'graph',
+      version: 1,
+      entry: FLAME_SENSOR_SUBFLOW_GRAPH.entry,
+      exit: FLAME_SENSOR_SUBFLOW_GRAPH.exit,
+      graph: FLAME_SENSOR_SUBFLOW_GRAPH,
+      subflow: FLAME_SENSOR_SUBFLOW_GRAPH,
+    },
+    generic: {
+      strategy: 'graph',
+      version: 1,
+      entry: FLAME_SENSOR_SUBFLOW_GRAPH.entry,
+      exit: FLAME_SENSOR_SUBFLOW_GRAPH.exit,
+      graph: FLAME_SENSOR_SUBFLOW_GRAPH,
+      subflow: FLAME_SENSOR_SUBFLOW_GRAPH,
+    },
+  },
+
+  implementation: {
+    strategy: 'graph',
+    version: 1,
+    entry: FLAME_SENSOR_SUBFLOW_GRAPH.entry,
+    exit: FLAME_SENSOR_SUBFLOW_GRAPH.exit,
+    graph: FLAME_SENSOR_SUBFLOW_GRAPH,
+    subflow: FLAME_SENSOR_SUBFLOW_GRAPH,
+  },
 };

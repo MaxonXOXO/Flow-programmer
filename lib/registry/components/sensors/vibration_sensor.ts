@@ -1,4 +1,12 @@
 import { PackageDefinition } from '../types';
+import vibrationFlowJson from '../../../../flow-packages/vibration_sensor.flow.json';
+
+const VIBRATION_SUBFLOW_GRAPH = {
+  entry: (vibrationFlowJson as any).entry || 'read_vibration',
+  exit: (vibrationFlowJson as any).exit || 'return_vibration',
+  nodes: (vibrationFlowJson as any).nodes || [],
+  edges: (vibrationFlowJson as any).edges || [],
+};
 
 export const VibrationSensorPackage: PackageDefinition = {
   id: 'vibration_sensor',
@@ -28,8 +36,44 @@ export const VibrationSensorPackage: PackageDefinition = {
   dependencies: {
     includes: [],
     globals:  [],
-    setup:    [],
+    setup: [
+      'pinMode($do, INPUT);',
+    ],
   },
 
-  implementation: { strategy: 'builtin', type: 'builtin' },
+  implementations: {
+    arduino_uno: {
+      strategy: 'graph',
+      version: 1,
+      entry: VIBRATION_SUBFLOW_GRAPH.entry,
+      exit: VIBRATION_SUBFLOW_GRAPH.exit,
+      graph: VIBRATION_SUBFLOW_GRAPH,
+      subflow: VIBRATION_SUBFLOW_GRAPH,
+    },
+    esp32_arduino: {
+      strategy: 'graph',
+      version: 1,
+      entry: VIBRATION_SUBFLOW_GRAPH.entry,
+      exit: VIBRATION_SUBFLOW_GRAPH.exit,
+      graph: VIBRATION_SUBFLOW_GRAPH,
+      subflow: VIBRATION_SUBFLOW_GRAPH,
+    },
+    generic: {
+      strategy: 'graph',
+      version: 1,
+      entry: VIBRATION_SUBFLOW_GRAPH.entry,
+      exit: VIBRATION_SUBFLOW_GRAPH.exit,
+      graph: VIBRATION_SUBFLOW_GRAPH,
+      subflow: VIBRATION_SUBFLOW_GRAPH,
+    },
+  },
+
+  implementation: {
+    strategy: 'graph',
+    version: 1,
+    entry: VIBRATION_SUBFLOW_GRAPH.entry,
+    exit: VIBRATION_SUBFLOW_GRAPH.exit,
+    graph: VIBRATION_SUBFLOW_GRAPH,
+    subflow: VIBRATION_SUBFLOW_GRAPH,
+  },
 };

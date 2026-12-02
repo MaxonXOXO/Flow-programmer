@@ -1,4 +1,12 @@
 import { PackageDefinition } from '../types';
+import l293dFlowJson from '../../../../flow-packages/l293d.flow.json';
+
+const L293D_SUBFLOW_GRAPH = {
+  entry: (l293dFlowJson as any).entry || 'write_in1',
+  exit: (l293dFlowJson as any).exit || 'write_en2',
+  nodes: (l293dFlowJson as any).nodes || [],
+  edges: (l293dFlowJson as any).edges || [],
+};
 
 export const L293DPackage: PackageDefinition = {
   id: 'l293d',
@@ -31,13 +39,111 @@ export const L293DPackage: PackageDefinition = {
 
   outputs: [],
 
-  properties: [],
+  properties: [
+    {
+      id: 'in1State',
+      label: 'IN1 State',
+      type: 'select',
+      defaultValue: 'HIGH',
+      options: [
+        { label: 'HIGH', value: 'HIGH' },
+        { label: 'LOW', value: 'LOW' },
+      ],
+    },
+    {
+      id: 'in2State',
+      label: 'IN2 State',
+      type: 'select',
+      defaultValue: 'LOW',
+      options: [
+        { label: 'HIGH', value: 'HIGH' },
+        { label: 'LOW', value: 'LOW' },
+      ],
+    },
+    {
+      id: 'speedA',
+      label: 'Motor A Speed (PWM)',
+      type: 'number',
+      defaultValue: 255,
+      min: 0,
+      max: 255,
+    },
+    {
+      id: 'in3State',
+      label: 'IN3 State',
+      type: 'select',
+      defaultValue: 'HIGH',
+      options: [
+        { label: 'HIGH', value: 'HIGH' },
+        { label: 'LOW', value: 'LOW' },
+      ],
+    },
+    {
+      id: 'in4State',
+      label: 'IN4 State',
+      type: 'select',
+      defaultValue: 'LOW',
+      options: [
+        { label: 'HIGH', value: 'HIGH' },
+        { label: 'LOW', value: 'LOW' },
+      ],
+    },
+    {
+      id: 'speedB',
+      label: 'Motor B Speed (PWM)',
+      type: 'number',
+      defaultValue: 255,
+      min: 0,
+      max: 255,
+    },
+  ],
 
   dependencies: {
     includes: [],
     globals:  [],
-    setup:    [],
+    setup: [
+      'pinMode($en1, OUTPUT);',
+      'pinMode($in1, OUTPUT);',
+      'pinMode($in2, OUTPUT);',
+      'pinMode($in3, OUTPUT);',
+      'pinMode($in4, OUTPUT);',
+      'pinMode($en2, OUTPUT);',
+    ],
   },
 
-  implementation: { strategy: 'builtin', type: 'builtin' },
+  implementations: {
+    arduino_uno: {
+      strategy: 'graph',
+      version: 1,
+      entry: L293D_SUBFLOW_GRAPH.entry,
+      exit: L293D_SUBFLOW_GRAPH.exit,
+      graph: L293D_SUBFLOW_GRAPH,
+      subflow: L293D_SUBFLOW_GRAPH,
+    },
+    esp32_arduino: {
+      strategy: 'graph',
+      version: 1,
+      entry: L293D_SUBFLOW_GRAPH.entry,
+      exit: L293D_SUBFLOW_GRAPH.exit,
+      graph: L293D_SUBFLOW_GRAPH,
+      subflow: L293D_SUBFLOW_GRAPH,
+    },
+    generic: {
+      strategy: 'graph',
+      version: 1,
+      entry: L293D_SUBFLOW_GRAPH.entry,
+      exit: L293D_SUBFLOW_GRAPH.exit,
+      graph: L293D_SUBFLOW_GRAPH,
+      subflow: L293D_SUBFLOW_GRAPH,
+    },
+  },
+
+  implementation: {
+    strategy: 'graph',
+    version: 1,
+    entry: L293D_SUBFLOW_GRAPH.entry,
+    exit: L293D_SUBFLOW_GRAPH.exit,
+    graph: L293D_SUBFLOW_GRAPH,
+    subflow: L293D_SUBFLOW_GRAPH,
+  },
 };

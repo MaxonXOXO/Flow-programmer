@@ -1,4 +1,12 @@
 import { PackageDefinition } from '../types';
+import dht11FlowJson from '../../../../flow-packages/dht11.flow.json';
+
+const DHT11_SUBFLOW_GRAPH = {
+  entry: (dht11FlowJson as any).entry || 'read_temperature',
+  exit: (dht11FlowJson as any).exit || 'return_dht',
+  nodes: (dht11FlowJson as any).nodes || [],
+  edges: (dht11FlowJson as any).edges || [],
+};
 
 export const DHT11Package: PackageDefinition = {
   id: 'dht11',
@@ -14,9 +22,9 @@ export const DHT11Package: PackageDefinition = {
   },
 
   pins: [
-    { id: 'vcc',  label: 'VCC',  signal: 'power' },
-    { id: 'data', label: 'DATA', signal: 'digital_output' },
-    { id: 'gnd',  label: 'GND',  signal: 'ground' },
+    { id: 'vcc',  label: 'VCC',  signal: 'power',          required: true },
+    { id: 'data', label: 'DATA', signal: 'digital_output', required: true },
+    { id: 'gnd',  label: 'GND',  signal: 'ground',         required: true },
   ],
 
   outputs: [
@@ -25,14 +33,73 @@ export const DHT11Package: PackageDefinition = {
   ],
 
   properties: [
-    // No user-configurable properties — pin assignment is handled via SchemaCanvas wiring.
+    {
+      id: 'sensorType',
+      label: 'Sensor Model',
+      type: 'select',
+      defaultValue: 'DHT11',
+      options: [
+        { label: 'DHT11', value: 'DHT11' },
+        { label: 'DHT22', value: 'DHT22' },
+      ],
+      description: 'DHT sensor variant connected to DATA pin',
+    },
   ],
 
   dependencies: {
     includes: ['DHT.h'],
-    globals:  [],
-    setup:    [],
+    globals:  ['DHT dht($data, $sensorType);'],
+    setup:    ['dht.begin();'],
   },
 
-  implementation: { strategy: 'builtin', type: 'builtin' },
+  implementations: {
+    arduino_uno: {
+      strategy: 'graph',
+      version: 1,
+      entry: DHT11_SUBFLOW_GRAPH.entry,
+      exit: DHT11_SUBFLOW_GRAPH.exit,
+      graph: DHT11_SUBFLOW_GRAPH,
+      subflow: DHT11_SUBFLOW_GRAPH,
+      dependencies: {
+        includes: ['DHT.h'],
+        globals:  ['DHT dht($data, $sensorType);'],
+        setup:    ['dht.begin();'],
+      },
+    },
+    esp32_arduino: {
+      strategy: 'graph',
+      version: 1,
+      entry: DHT11_SUBFLOW_GRAPH.entry,
+      exit: DHT11_SUBFLOW_GRAPH.exit,
+      graph: DHT11_SUBFLOW_GRAPH,
+      subflow: DHT11_SUBFLOW_GRAPH,
+      dependencies: {
+        includes: ['DHT.h'],
+        globals:  ['DHT dht($data, $sensorType);'],
+        setup:    ['dht.begin();'],
+      },
+    },
+    generic: {
+      strategy: 'graph',
+      version: 1,
+      entry: DHT11_SUBFLOW_GRAPH.entry,
+      exit: DHT11_SUBFLOW_GRAPH.exit,
+      graph: DHT11_SUBFLOW_GRAPH,
+      subflow: DHT11_SUBFLOW_GRAPH,
+      dependencies: {
+        includes: ['DHT.h'],
+        globals:  ['DHT dht($data, $sensorType);'],
+        setup:    ['dht.begin();'],
+      },
+    },
+  },
+
+  implementation: {
+    strategy: 'graph',
+    version: 1,
+    entry: DHT11_SUBFLOW_GRAPH.entry,
+    exit: DHT11_SUBFLOW_GRAPH.exit,
+    graph: DHT11_SUBFLOW_GRAPH,
+    subflow: DHT11_SUBFLOW_GRAPH,
+  },
 };

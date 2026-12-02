@@ -1,0 +1,47 @@
+{
+  "id": "water_level",
+  "name": "Water Level Sensor",
+  "version": "1.0.0",
+  "entry": "read_water_level",
+  "exit": "return_water_level",
+  "packagePins": {
+    "vcc": { "signal": "power" },
+    "out": { "signal": "analog_output" },
+    "gnd": { "signal": "ground" }
+  },
+  "outputs": {
+    "waterLevel": { "type": "int" }
+  },
+  "nodes": [
+    {
+      "id": "start",
+      "type": "baseNode",
+      "position": { "x": 100, "y": 200 },
+      "data": { "label": "Start", "nodeType": "start", "params": {} }
+    },
+    {
+      "id": "read_water_level",
+      "type": "baseNode",
+      "position": { "x": 340, "y": 200 },
+      "data": {
+        "label": "Analog Read",
+        "nodeType": "analog_read",
+        "params": { "pin": "$out", "target": "waterLevel" }
+      }
+    },
+    {
+      "id": "return_water_level",
+      "type": "baseNode",
+      "position": { "x": 580, "y": 200 },
+      "data": {
+        "label": "Return",
+        "nodeType": "return",
+        "params": { "value": "waterLevel" }
+      }
+    }
+  ],
+  "edges": [
+    { "id": "e-start-read", "source": "start", "target": "read_water_level", "sourceHandle": "flow", "targetHandle": "flow" },
+    { "id": "e-read-return", "source": "read_water_level", "target": "return_water_level", "sourceHandle": "flow", "targetHandle": "flow" }
+  ]
+}

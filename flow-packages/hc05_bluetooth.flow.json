@@ -1,0 +1,67 @@
+{
+  "id": "hc05_bluetooth",
+  "name": "HC-05 Bluetooth",
+  "version": "1.0.0",
+  "entry": "bt_write",
+  "exit": "return_bt",
+  "packagePins": {
+    "vcc": { "signal": "power" },
+    "gnd": { "signal": "ground" },
+    "tx": { "signal": "uart" },
+    "rx": { "signal": "uart" }
+  },
+  "outputs": {
+    "receivedData": { "type": "string" }
+  },
+  "nodes": [
+    {
+      "id": "start",
+      "type": "baseNode",
+      "position": { "x": 100, "y": 200 },
+      "data": { "label": "Start", "nodeType": "start", "params": {} }
+    },
+    {
+      "id": "bt_write",
+      "type": "baseNode",
+      "position": { "x": 340, "y": 200 },
+      "data": {
+        "label": "UART Write",
+        "nodeType": "peripheral_op",
+        "params": {
+          "op": "uartWrite",
+          "args": ["$message"]
+        }
+      }
+    },
+    {
+      "id": "bt_read",
+      "type": "baseNode",
+      "position": { "x": 580, "y": 200 },
+      "data": {
+        "label": "UART Read",
+        "nodeType": "peripheral_op",
+        "params": {
+          "op": "uartRead",
+          "args": [],
+          "assignTo": "receivedData",
+          "outputType": "string"
+        }
+      }
+    },
+    {
+      "id": "return_bt",
+      "type": "baseNode",
+      "position": { "x": 820, "y": 200 },
+      "data": {
+        "label": "Return",
+        "nodeType": "return",
+        "params": { "value": "receivedData" }
+      }
+    }
+  ],
+  "edges": [
+    { "id": "e-start-write", "source": "start", "target": "bt_write", "sourceHandle": "flow", "targetHandle": "flow" },
+    { "id": "e-write-read", "source": "bt_write", "target": "bt_read", "sourceHandle": "flow", "targetHandle": "flow" },
+    { "id": "e-read-return", "source": "bt_read", "target": "return_bt", "sourceHandle": "flow", "targetHandle": "flow" }
+  ]
+}

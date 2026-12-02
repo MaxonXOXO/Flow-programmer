@@ -1,0 +1,36 @@
+{
+  "id": "dc_motor",
+  "name": "DC Motor",
+  "version": "1.0.0",
+  "entry": "motor_drive",
+  "exit": "motor_drive",
+  "packagePins": {
+    "pos": { "signal": "power" },
+    "neg": { "signal": "ground" }
+  },
+  "outputs": {},
+  "nodes": [
+    {
+      "id": "start",
+      "type": "baseNode",
+      "position": { "x": 100, "y": 200 },
+      "data": { "label": "Start", "nodeType": "start", "params": {} }
+    },
+    {
+      "id": "motor_drive",
+      "type": "baseNode",
+      "position": { "x": 340, "y": 200 },
+      "data": {
+        "label": "Drive DC Motor",
+        "nodeType": "peripheral_op",
+        "params": {
+          "op": "drive",
+          "args": ["$direction", "$speed"]
+        }
+      }
+    }
+  ],
+  "edges": [
+    { "id": "e-start-drive", "source": "start", "target": "motor_drive", "sourceHandle": "flow", "targetHandle": "flow" }
+  ]
+}

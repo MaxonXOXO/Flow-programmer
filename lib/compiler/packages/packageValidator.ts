@@ -1,4 +1,4 @@
-import type { Node, Edge } from '@xyflow/react';
+import type { GraphNodeData, GraphEdgeData } from '../api/types';
 import {
   CANONICAL_PRIMITIVE_TYPES,
   CanonicalPrimitiveType,
@@ -553,6 +553,8 @@ export function validatePackageDefinition(pkg: unknown): ValidationResult {
   return createValidationResult(diagnostics);
 }
 
+export const validateComponentPackage = validatePackageDefinition;
+
 // ─────────────────────────────────────────────────────────────────
 //  Boundary 2: Component Instance Validation
 // ─────────────────────────────────────────────────────────────────
@@ -562,11 +564,11 @@ export function validatePackageDefinition(pkg: unknown): ValidationResult {
  * Pure validation utility.
  */
 export function validateComponentInstance(
-  node: Node,
+  node: GraphNodeData,
   pkg: ComponentPackageContract,
   schemaContext?: {
-    schemaNodes?: Node[];
-    schemaEdges?: Edge[];
+    schemaNodes?: GraphNodeData[];
+    schemaEdges?: GraphEdgeData[];
   }
 ): ValidationResult {
   const diagnostics: ValidationDiagnostic[] = [];
@@ -731,8 +733,8 @@ export function validateComponentInstance(
  * Pure validation utility.
  */
 export function validateExpandedGraph(
-  nodes: Node[],
-  edges: Edge[]
+  nodes: GraphNodeData[],
+  edges: GraphEdgeData[]
 ): ValidationResult {
   const diagnostics: ValidationDiagnostic[] = [];
 
@@ -768,7 +770,7 @@ export function validateExpandedGraph(
         message: `Unexpanded component node "${n.id}" remains in graph after component expansion stage.`,
       });
     } else if (nodeType && !CANONICAL_PRIMITIVES_SET.has(nodeType)) {
-      // Must strictly be in the 17 Canonical Primitive set
+      // Must strictly be in the Canonical Primitive set
       diagnostics.push({
         code: 'EXPANDED_NON_CANONICAL_PRIMITIVE',
         path: `nodes[${n.id}]`,

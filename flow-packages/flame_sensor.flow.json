@@ -1,0 +1,60 @@
+{
+  "id": "flame_sensor",
+  "name": "Flame Sensor",
+  "version": "1.0.0",
+  "entry": "read_flame_digital",
+  "exit": "return_flame",
+  "packagePins": {
+    "vcc": { "signal": "power" },
+    "do": { "signal": "digital_output" },
+    "ao": { "signal": "analog_output" },
+    "gnd": { "signal": "ground" }
+  },
+  "outputs": {
+    "flameDigital": { "type": "bool" },
+    "flameAnalog": { "type": "int" }
+  },
+  "nodes": [
+    {
+      "id": "start",
+      "type": "baseNode",
+      "position": { "x": 100, "y": 200 },
+      "data": { "label": "Start", "nodeType": "start", "params": {} }
+    },
+    {
+      "id": "read_flame_digital",
+      "type": "baseNode",
+      "position": { "x": 340, "y": 200 },
+      "data": {
+        "label": "Digital Read",
+        "nodeType": "digital_read",
+        "params": { "pin": "$do", "target": "flameDigital" }
+      }
+    },
+    {
+      "id": "read_flame_analog",
+      "type": "baseNode",
+      "position": { "x": 580, "y": 200 },
+      "data": {
+        "label": "Analog Read",
+        "nodeType": "analog_read",
+        "params": { "pin": "$ao", "target": "flameAnalog" }
+      }
+    },
+    {
+      "id": "return_flame",
+      "type": "baseNode",
+      "position": { "x": 820, "y": 200 },
+      "data": {
+        "label": "Return",
+        "nodeType": "return",
+        "params": { "value": "flameDigital" }
+      }
+    }
+  ],
+  "edges": [
+    { "id": "e-start-do", "source": "start", "target": "read_flame_digital", "sourceHandle": "flow", "targetHandle": "flow" },
+    { "id": "e-do-ao", "source": "read_flame_digital", "target": "read_flame_analog", "sourceHandle": "flow", "targetHandle": "flow" },
+    { "id": "e-ao-return", "source": "read_flame_analog", "target": "return_flame", "sourceHandle": "flow", "targetHandle": "flow" }
+  ]
+}

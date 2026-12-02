@@ -1,4 +1,12 @@
 import { PackageDefinition } from '../types';
+import servoMotorFlowJson from '../../../../flow-packages/servo_motor.flow.json';
+
+const SERVO_MOTOR_SUBFLOW_GRAPH = {
+  entry: (servoMotorFlowJson as any).entry || 'servo_write',
+  exit: (servoMotorFlowJson as any).exit || 'servo_write',
+  nodes: (servoMotorFlowJson as any).nodes || [],
+  edges: (servoMotorFlowJson as any).edges || [],
+};
 
 export const ServoMotorPackage: PackageDefinition = {
   id: 'servo_motor',
@@ -29,13 +37,71 @@ export const ServoMotorPackage: PackageDefinition = {
       defaultValue: '',
       description: 'Arduino PWM-capable pin connected to the servo signal wire',
     },
+    {
+      id: 'angle',
+      label: 'Angle (deg)',
+      type: 'number',
+      defaultValue: 90,
+      min: 0,
+      max: 180,
+      description: 'Target servo shaft angle in degrees (0–180)',
+    },
   ],
 
   dependencies: {
     includes: ['Servo.h'],
-    globals:  ['Servo myServo'],
-    setup:    ['myServo.attach($signalPin)'],
+    globals:  ['Servo myServo;'],
+    setup:    ['myServo.attach($signal);'],
   },
 
-  implementation: { strategy: 'builtin', type: 'builtin' },
+  implementations: {
+    arduino_uno: {
+      strategy: 'graph',
+      version: 1,
+      entry: SERVO_MOTOR_SUBFLOW_GRAPH.entry,
+      exit: SERVO_MOTOR_SUBFLOW_GRAPH.exit,
+      graph: SERVO_MOTOR_SUBFLOW_GRAPH,
+      subflow: SERVO_MOTOR_SUBFLOW_GRAPH,
+      dependencies: {
+        includes: ['Servo.h'],
+        globals:  ['Servo myServo;'],
+        setup:    ['myServo.attach($signal);'],
+      },
+    },
+    esp32_arduino: {
+      strategy: 'graph',
+      version: 1,
+      entry: SERVO_MOTOR_SUBFLOW_GRAPH.entry,
+      exit: SERVO_MOTOR_SUBFLOW_GRAPH.exit,
+      graph: SERVO_MOTOR_SUBFLOW_GRAPH,
+      subflow: SERVO_MOTOR_SUBFLOW_GRAPH,
+      dependencies: {
+        includes: ['ESP32Servo.h'],
+        globals:  ['Servo myServo;'],
+        setup:    ['myServo.attach($signal);'],
+      },
+    },
+    generic: {
+      strategy: 'graph',
+      version: 1,
+      entry: SERVO_MOTOR_SUBFLOW_GRAPH.entry,
+      exit: SERVO_MOTOR_SUBFLOW_GRAPH.exit,
+      graph: SERVO_MOTOR_SUBFLOW_GRAPH,
+      subflow: SERVO_MOTOR_SUBFLOW_GRAPH,
+      dependencies: {
+        includes: ['Servo.h'],
+        globals:  ['Servo myServo;'],
+        setup:    ['myServo.attach($signal);'],
+      },
+    },
+  },
+
+  implementation: {
+    strategy: 'graph',
+    version: 1,
+    entry: SERVO_MOTOR_SUBFLOW_GRAPH.entry,
+    exit: SERVO_MOTOR_SUBFLOW_GRAPH.exit,
+    graph: SERVO_MOTOR_SUBFLOW_GRAPH,
+    subflow: SERVO_MOTOR_SUBFLOW_GRAPH,
+  },
 };

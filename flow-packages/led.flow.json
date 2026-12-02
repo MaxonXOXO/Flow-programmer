@@ -1,0 +1,33 @@
+{
+  "id": "led",
+  "name": "LED",
+  "version": "1.0.0",
+  "entry": "write_led",
+  "exit": "write_led",
+  "packagePins": {
+    "anode": { "signal": "digital_input" },
+    "cathode": { "signal": "ground" }
+  },
+  "outputs": {},
+  "nodes": [
+    {
+      "id": "start",
+      "type": "baseNode",
+      "position": { "x": 100, "y": 200 },
+      "data": { "label": "Start", "nodeType": "start", "params": {} }
+    },
+    {
+      "id": "write_led",
+      "type": "baseNode",
+      "position": { "x": 340, "y": 200 },
+      "data": {
+        "label": "Digital Write",
+        "nodeType": "digital_write",
+        "params": { "pin": "$anode", "value": "$state" }
+      }
+    }
+  ],
+  "edges": [
+    { "id": "e-start-write", "source": "start", "target": "write_led", "sourceHandle": "flow", "targetHandle": "flow" }
+  ]
+}

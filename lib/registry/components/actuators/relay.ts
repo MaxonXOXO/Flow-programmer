@@ -1,4 +1,12 @@
 import { PackageDefinition } from '../types';
+import relayFlowJson from '../../../../flow-packages/relay.flow.json';
+
+const RELAY_SUBFLOW_GRAPH = {
+  entry: (relayFlowJson as any).entry || 'write_relay',
+  exit: (relayFlowJson as any).exit || 'write_relay',
+  nodes: (relayFlowJson as any).nodes || [],
+  edges: (relayFlowJson as any).edges || [],
+};
 
 export const RelayPackage: PackageDefinition = {
   id: 'relay',
@@ -21,13 +29,59 @@ export const RelayPackage: PackageDefinition = {
 
   outputs: [],
 
-  properties: [],
+  properties: [
+    {
+      id: 'state',
+      label: 'State',
+      type: 'select',
+      defaultValue: 'HIGH',
+      options: [
+        { label: 'Energize (HIGH)', value: 'HIGH' },
+        { label: 'De-energize (LOW)', value: 'LOW' },
+      ],
+      description: 'Digital control state applied to the relay input',
+    },
+  ],
 
   dependencies: {
     includes: [],
     globals:  [],
-    setup:    [],
+    setup:    ['pinMode($in, OUTPUT);'],
   },
 
-  implementation: { strategy: 'builtin', type: 'builtin' },
+  implementations: {
+    arduino_uno: {
+      strategy: 'graph',
+      version: 1,
+      entry: RELAY_SUBFLOW_GRAPH.entry,
+      exit: RELAY_SUBFLOW_GRAPH.exit,
+      graph: RELAY_SUBFLOW_GRAPH,
+      subflow: RELAY_SUBFLOW_GRAPH,
+    },
+    esp32_arduino: {
+      strategy: 'graph',
+      version: 1,
+      entry: RELAY_SUBFLOW_GRAPH.entry,
+      exit: RELAY_SUBFLOW_GRAPH.exit,
+      graph: RELAY_SUBFLOW_GRAPH,
+      subflow: RELAY_SUBFLOW_GRAPH,
+    },
+    generic: {
+      strategy: 'graph',
+      version: 1,
+      entry: RELAY_SUBFLOW_GRAPH.entry,
+      exit: RELAY_SUBFLOW_GRAPH.exit,
+      graph: RELAY_SUBFLOW_GRAPH,
+      subflow: RELAY_SUBFLOW_GRAPH,
+    },
+  },
+
+  implementation: {
+    strategy: 'graph',
+    version: 1,
+    entry: RELAY_SUBFLOW_GRAPH.entry,
+    exit: RELAY_SUBFLOW_GRAPH.exit,
+    graph: RELAY_SUBFLOW_GRAPH,
+    subflow: RELAY_SUBFLOW_GRAPH,
+  },
 };

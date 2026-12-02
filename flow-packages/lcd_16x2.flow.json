@@ -1,0 +1,52 @@
+{
+  "id": "lcd_16x2",
+  "name": "LCD 16x2",
+  "version": "1.0.0",
+  "entry": "lcd_set_cursor",
+  "exit": "lcd_print",
+  "packagePins": {
+    "vcc": { "signal": "power" },
+    "sda": { "signal": "i2c" },
+    "scl": { "signal": "i2c" },
+    "gnd": { "signal": "ground" }
+  },
+  "outputs": {},
+  "nodes": [
+    {
+      "id": "start",
+      "type": "baseNode",
+      "position": { "x": 100, "y": 200 },
+      "data": { "label": "Start", "nodeType": "start", "params": {} }
+    },
+    {
+      "id": "lcd_set_cursor",
+      "type": "baseNode",
+      "position": { "x": 340, "y": 200 },
+      "data": {
+        "label": "LCD Set Cursor",
+        "nodeType": "peripheral_op",
+        "params": {
+          "op": "setCursor",
+          "args": ["$col", "$row"]
+        }
+      }
+    },
+    {
+      "id": "lcd_print",
+      "type": "baseNode",
+      "position": { "x": 580, "y": 200 },
+      "data": {
+        "label": "LCD Print",
+        "nodeType": "peripheral_op",
+        "params": {
+          "op": "print",
+          "args": ["$text"]
+        }
+      }
+    }
+  ],
+  "edges": [
+    { "id": "e-start-cursor", "source": "start", "target": "lcd_set_cursor", "sourceHandle": "flow", "targetHandle": "flow" },
+    { "id": "e-cursor-print", "source": "lcd_set_cursor", "target": "lcd_print", "sourceHandle": "flow", "targetHandle": "flow" }
+  ]
+}

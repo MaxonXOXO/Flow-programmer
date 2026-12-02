@@ -1,0 +1,48 @@
+{
+  "id": "soil_moisture",
+  "name": "Soil Moisture Sensor",
+  "version": "1.0.0",
+  "entry": "read_moisture",
+  "exit": "return_moisture",
+  "packagePins": {
+    "vcc": { "signal": "power" },
+    "do": { "signal": "digital_output" },
+    "ao": { "signal": "analog_output" },
+    "gnd": { "signal": "ground" }
+  },
+  "outputs": {
+    "moisture": { "type": "int" }
+  },
+  "nodes": [
+    {
+      "id": "start",
+      "type": "baseNode",
+      "position": { "x": 100, "y": 200 },
+      "data": { "label": "Start", "nodeType": "start", "params": {} }
+    },
+    {
+      "id": "read_moisture",
+      "type": "baseNode",
+      "position": { "x": 340, "y": 200 },
+      "data": {
+        "label": "Analog Read",
+        "nodeType": "analog_read",
+        "params": { "pin": "$ao", "target": "moisture" }
+      }
+    },
+    {
+      "id": "return_moisture",
+      "type": "baseNode",
+      "position": { "x": 580, "y": 200 },
+      "data": {
+        "label": "Return",
+        "nodeType": "return",
+        "params": { "value": "moisture" }
+      }
+    }
+  ],
+  "edges": [
+    { "id": "e-start-read", "source": "start", "target": "read_moisture", "sourceHandle": "flow", "targetHandle": "flow" },
+    { "id": "e-read-return", "source": "read_moisture", "target": "return_moisture", "sourceHandle": "flow", "targetHandle": "flow" }
+  ]
+}

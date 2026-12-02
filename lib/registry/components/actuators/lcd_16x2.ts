@@ -1,4 +1,12 @@
 import { PackageDefinition } from '../types';
+import lcd16x2FlowJson from '../../../../flow-packages/lcd_16x2.flow.json';
+
+const LCD_16X2_SUBFLOW_GRAPH = {
+  entry: (lcd16x2FlowJson as any).entry || 'lcd_set_cursor',
+  exit: (lcd16x2FlowJson as any).exit || 'lcd_print',
+  nodes: (lcd16x2FlowJson as any).nodes || [],
+  edges: (lcd16x2FlowJson as any).edges || [],
+};
 
 export const LCD16x2Package: PackageDefinition = {
   id: 'lcd_16x2',
@@ -48,13 +56,87 @@ export const LCD16x2Package: PackageDefinition = {
       max: 4,
       description: 'Number of character rows on the display',
     },
+    {
+      id: 'text',
+      label: 'Text',
+      type: 'string',
+      defaultValue: 'Hello',
+      description: 'Text string or variable to display on the LCD',
+    },
+    {
+      id: 'col',
+      label: 'Column',
+      type: 'number',
+      defaultValue: 0,
+      min: 0,
+      max: 39,
+      description: 'Cursor column position (0-based)',
+    },
+    {
+      id: 'row',
+      label: 'Row',
+      type: 'number',
+      defaultValue: 0,
+      min: 0,
+      max: 3,
+      description: 'Cursor row position (0-based)',
+    },
   ],
 
   dependencies: {
     includes: ['Wire.h', 'LiquidCrystal_I2C.h'],
-    globals:  ['LiquidCrystal_I2C lcd($address, $cols, $rows)'],
-    setup:    ['lcd.init()', 'lcd.backlight()'],
+    globals:  ['LiquidCrystal_I2C lcd($address, $cols, $rows);'],
+    setup:    ['lcd.init();', 'lcd.backlight();'],
   },
 
-  implementation: { strategy: 'builtin', type: 'builtin' },
+  implementations: {
+    arduino_uno: {
+      strategy: 'graph',
+      version: 1,
+      entry: LCD_16X2_SUBFLOW_GRAPH.entry,
+      exit: LCD_16X2_SUBFLOW_GRAPH.exit,
+      graph: LCD_16X2_SUBFLOW_GRAPH,
+      subflow: LCD_16X2_SUBFLOW_GRAPH,
+      dependencies: {
+        includes: ['Wire.h', 'LiquidCrystal_I2C.h'],
+        globals:  ['LiquidCrystal_I2C lcd($address, $cols, $rows);'],
+        setup:    ['lcd.init();', 'lcd.backlight();'],
+      },
+    },
+    esp32_arduino: {
+      strategy: 'graph',
+      version: 1,
+      entry: LCD_16X2_SUBFLOW_GRAPH.entry,
+      exit: LCD_16X2_SUBFLOW_GRAPH.exit,
+      graph: LCD_16X2_SUBFLOW_GRAPH,
+      subflow: LCD_16X2_SUBFLOW_GRAPH,
+      dependencies: {
+        includes: ['Wire.h', 'LiquidCrystal_I2C.h'],
+        globals:  ['LiquidCrystal_I2C lcd($address, $cols, $rows);'],
+        setup:    ['lcd.init();', 'lcd.backlight();'],
+      },
+    },
+    generic: {
+      strategy: 'graph',
+      version: 1,
+      entry: LCD_16X2_SUBFLOW_GRAPH.entry,
+      exit: LCD_16X2_SUBFLOW_GRAPH.exit,
+      graph: LCD_16X2_SUBFLOW_GRAPH,
+      subflow: LCD_16X2_SUBFLOW_GRAPH,
+      dependencies: {
+        includes: ['Wire.h', 'LiquidCrystal_I2C.h'],
+        globals:  ['LiquidCrystal_I2C lcd($address, $cols, $rows);'],
+        setup:    ['lcd.init();', 'lcd.backlight();'],
+      },
+    },
+  },
+
+  implementation: {
+    strategy: 'graph',
+    version: 1,
+    entry: LCD_16X2_SUBFLOW_GRAPH.entry,
+    exit: LCD_16X2_SUBFLOW_GRAPH.exit,
+    graph: LCD_16X2_SUBFLOW_GRAPH,
+    subflow: LCD_16X2_SUBFLOW_GRAPH,
+  },
 };

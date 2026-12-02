@@ -1,4 +1,12 @@
 import { PackageDefinition } from '../types';
+import oledDisplayFlowJson from '../../../../flow-packages/oled_display.flow.json';
+
+const OLED_DISPLAY_SUBFLOW_GRAPH = {
+  entry: (oledDisplayFlowJson as any).entry || 'oled_set_cursor',
+  exit: (oledDisplayFlowJson as any).exit || 'oled_display',
+  nodes: (oledDisplayFlowJson as any).nodes || [],
+  edges: (oledDisplayFlowJson as any).edges || [],
+};
 
 export const OLEDDisplayPackage: PackageDefinition = {
   id: 'oled_display',
@@ -48,13 +56,96 @@ export const OLEDDisplayPackage: PackageDefinition = {
       max: 128,
       description: 'Vertical pixel resolution of the display',
     },
+    {
+      id: 'text',
+      label: 'Text',
+      type: 'string',
+      defaultValue: 'Hello',
+      description: 'Text string or variable to render on the OLED display',
+    },
+    {
+      id: 'col',
+      label: 'X (px)',
+      type: 'number',
+      defaultValue: 0,
+      min: 0,
+      max: 255,
+      description: 'Cursor X coordinate in pixels',
+    },
+    {
+      id: 'row',
+      label: 'Y (px)',
+      type: 'number',
+      defaultValue: 0,
+      min: 0,
+      max: 127,
+      description: 'Cursor Y coordinate in pixels',
+    },
+    {
+      id: 'size',
+      label: 'Text Size',
+      type: 'number',
+      defaultValue: 1,
+      min: 1,
+      max: 4,
+      description: 'Font scale multiplier (1–4)',
+    },
   ],
 
   dependencies: {
     includes: ['Wire.h', 'Adafruit_GFX.h', 'Adafruit_SSD1306.h'],
-    globals:  ['Adafruit_SSD1306 display($width, $height, &Wire, -1)'],
-    setup:    ['display.begin(SSD1306_SWITCHCAPVCC, $address)', 'display.clearDisplay()'],
+    globals:  ['Adafruit_SSD1306 display($width, $height, &Wire, -1);'],
+    setup:    ['display.begin(SSD1306_SWITCHCAPVCC, $address);', 'display.clearDisplay();'],
   },
 
-  implementation: { strategy: 'builtin', type: 'builtin' },
+  implementations: {
+    arduino_uno: {
+      strategy: 'graph',
+      version: 1,
+      entry: OLED_DISPLAY_SUBFLOW_GRAPH.entry,
+      exit: OLED_DISPLAY_SUBFLOW_GRAPH.exit,
+      graph: OLED_DISPLAY_SUBFLOW_GRAPH,
+      subflow: OLED_DISPLAY_SUBFLOW_GRAPH,
+      dependencies: {
+        includes: ['Wire.h', 'Adafruit_GFX.h', 'Adafruit_SSD1306.h'],
+        globals:  ['Adafruit_SSD1306 display($width, $height, &Wire, -1);'],
+        setup:    ['display.begin(SSD1306_SWITCHCAPVCC, $address);', 'display.clearDisplay();'],
+      },
+    },
+    esp32_arduino: {
+      strategy: 'graph',
+      version: 1,
+      entry: OLED_DISPLAY_SUBFLOW_GRAPH.entry,
+      exit: OLED_DISPLAY_SUBFLOW_GRAPH.exit,
+      graph: OLED_DISPLAY_SUBFLOW_GRAPH,
+      subflow: OLED_DISPLAY_SUBFLOW_GRAPH,
+      dependencies: {
+        includes: ['Wire.h', 'Adafruit_GFX.h', 'Adafruit_SSD1306.h'],
+        globals:  ['Adafruit_SSD1306 display($width, $height, &Wire, -1);'],
+        setup:    ['display.begin(SSD1306_SWITCHCAPVCC, $address);', 'display.clearDisplay();'],
+      },
+    },
+    generic: {
+      strategy: 'graph',
+      version: 1,
+      entry: OLED_DISPLAY_SUBFLOW_GRAPH.entry,
+      exit: OLED_DISPLAY_SUBFLOW_GRAPH.exit,
+      graph: OLED_DISPLAY_SUBFLOW_GRAPH,
+      subflow: OLED_DISPLAY_SUBFLOW_GRAPH,
+      dependencies: {
+        includes: ['Wire.h', 'Adafruit_GFX.h', 'Adafruit_SSD1306.h'],
+        globals:  ['Adafruit_SSD1306 display($width, $height, &Wire, -1);'],
+        setup:    ['display.begin(SSD1306_SWITCHCAPVCC, $address);', 'display.clearDisplay();'],
+      },
+    },
+  },
+
+  implementation: {
+    strategy: 'graph',
+    version: 1,
+    entry: OLED_DISPLAY_SUBFLOW_GRAPH.entry,
+    exit: OLED_DISPLAY_SUBFLOW_GRAPH.exit,
+    graph: OLED_DISPLAY_SUBFLOW_GRAPH,
+    subflow: OLED_DISPLAY_SUBFLOW_GRAPH,
+  },
 };

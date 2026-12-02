@@ -1,0 +1,57 @@
+{
+  "id": "push_button",
+  "name": "Push Button",
+  "version": "1.0.0",
+  "entry": "read_button",
+  "exit": "return_pressed",
+  "packagePins": {
+    "pin1": { "signal": "digital_output" },
+    "pin2": { "signal": "ground" }
+  },
+  "outputs": {
+    "pressed": { "type": "bool" }
+  },
+  "nodes": [
+    {
+      "id": "start",
+      "type": "baseNode",
+      "position": { "x": 100, "y": 200 },
+      "data": { "label": "Start", "nodeType": "start", "params": {} }
+    },
+    {
+      "id": "read_button",
+      "type": "baseNode",
+      "position": { "x": 340, "y": 200 },
+      "data": {
+        "label": "Digital Read",
+        "nodeType": "digital_read",
+        "params": { "pin": "$pin1", "target": "rawState" }
+      }
+    },
+    {
+      "id": "invert_state",
+      "type": "baseNode",
+      "position": { "x": 580, "y": 200 },
+      "data": {
+        "label": "Invert Active-Low",
+        "nodeType": "assignment",
+        "params": { "target": "pressed", "expression": "!rawState" }
+      }
+    },
+    {
+      "id": "return_pressed",
+      "type": "baseNode",
+      "position": { "x": 820, "y": 200 },
+      "data": {
+        "label": "Return",
+        "nodeType": "return",
+        "params": { "value": "pressed" }
+      }
+    }
+  ],
+  "edges": [
+    { "id": "e-start-read", "source": "start", "target": "read_button", "sourceHandle": "flow", "targetHandle": "flow" },
+    { "id": "e-read-invert", "source": "read_button", "target": "invert_state", "sourceHandle": "flow", "targetHandle": "flow" },
+    { "id": "e-invert-return", "source": "invert_state", "target": "return_pressed", "sourceHandle": "flow", "targetHandle": "flow" }
+  ]
+}

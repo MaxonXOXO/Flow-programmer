@@ -1,4 +1,12 @@
 import { PackageDefinition } from '../types';
+import waterLevelFlowJson from '../../../../flow-packages/water_level.flow.json';
+
+const WATER_LEVEL_SUBFLOW_GRAPH = {
+  entry: (waterLevelFlowJson as any).entry || 'read_water_level',
+  exit: (waterLevelFlowJson as any).exit || 'return_water_level',
+  nodes: (waterLevelFlowJson as any).nodes || [],
+  edges: (waterLevelFlowJson as any).edges || [],
+};
 
 export const WaterLevelPackage: PackageDefinition = {
   id: 'water_level',
@@ -28,8 +36,44 @@ export const WaterLevelPackage: PackageDefinition = {
   dependencies: {
     includes: [],
     globals:  [],
-    setup:    [],
+    setup: [
+      'pinMode($out, INPUT);',
+    ],
   },
 
-  implementation: { strategy: 'builtin', type: 'builtin' },
+  implementations: {
+    arduino_uno: {
+      strategy: 'graph',
+      version: 1,
+      entry: WATER_LEVEL_SUBFLOW_GRAPH.entry,
+      exit: WATER_LEVEL_SUBFLOW_GRAPH.exit,
+      graph: WATER_LEVEL_SUBFLOW_GRAPH,
+      subflow: WATER_LEVEL_SUBFLOW_GRAPH,
+    },
+    esp32_arduino: {
+      strategy: 'graph',
+      version: 1,
+      entry: WATER_LEVEL_SUBFLOW_GRAPH.entry,
+      exit: WATER_LEVEL_SUBFLOW_GRAPH.exit,
+      graph: WATER_LEVEL_SUBFLOW_GRAPH,
+      subflow: WATER_LEVEL_SUBFLOW_GRAPH,
+    },
+    generic: {
+      strategy: 'graph',
+      version: 1,
+      entry: WATER_LEVEL_SUBFLOW_GRAPH.entry,
+      exit: WATER_LEVEL_SUBFLOW_GRAPH.exit,
+      graph: WATER_LEVEL_SUBFLOW_GRAPH,
+      subflow: WATER_LEVEL_SUBFLOW_GRAPH,
+    },
+  },
+
+  implementation: {
+    strategy: 'graph',
+    version: 1,
+    entry: WATER_LEVEL_SUBFLOW_GRAPH.entry,
+    exit: WATER_LEVEL_SUBFLOW_GRAPH.exit,
+    graph: WATER_LEVEL_SUBFLOW_GRAPH,
+    subflow: WATER_LEVEL_SUBFLOW_GRAPH,
+  },
 };

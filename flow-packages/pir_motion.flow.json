@@ -1,0 +1,47 @@
+{
+  "id": "pir_motion",
+  "name": "PIR Motion Sensor",
+  "version": "1.0.0",
+  "entry": "read_motion",
+  "exit": "return_motion",
+  "packagePins": {
+    "vcc": { "signal": "power" },
+    "out": { "signal": "digital_output" },
+    "gnd": { "signal": "ground" }
+  },
+  "outputs": {
+    "motion": { "type": "bool" }
+  },
+  "nodes": [
+    {
+      "id": "start",
+      "type": "baseNode",
+      "position": { "x": 100, "y": 200 },
+      "data": { "label": "Start", "nodeType": "start", "params": {} }
+    },
+    {
+      "id": "read_motion",
+      "type": "baseNode",
+      "position": { "x": 340, "y": 200 },
+      "data": {
+        "label": "Digital Read",
+        "nodeType": "digital_read",
+        "params": { "pin": "$out", "target": "motion" }
+      }
+    },
+    {
+      "id": "return_motion",
+      "type": "baseNode",
+      "position": { "x": 580, "y": 200 },
+      "data": {
+        "label": "Return",
+        "nodeType": "return",
+        "params": { "value": "motion" }
+      }
+    }
+  ],
+  "edges": [
+    { "id": "e-start-read", "source": "start", "target": "read_motion", "sourceHandle": "flow", "targetHandle": "flow" },
+    { "id": "e-read-return", "source": "read_motion", "target": "return_motion", "sourceHandle": "flow", "targetHandle": "flow" }
+  ]
+}

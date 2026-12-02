@@ -1,4 +1,12 @@
 import { PackageDefinition } from '../types';
+import pushButtonFlowJson from '../../../../flow-packages/push_button.flow.json';
+
+const PUSH_BUTTON_SUBFLOW_GRAPH = {
+  entry: (pushButtonFlowJson as any).entry || 'read_button',
+  exit: (pushButtonFlowJson as any).exit || 'return_pressed',
+  nodes: (pushButtonFlowJson as any).nodes || [],
+  edges: (pushButtonFlowJson as any).edges || [],
+};
 
 export const PushButtonPackage: PackageDefinition = {
   id: 'push_button',
@@ -27,8 +35,44 @@ export const PushButtonPackage: PackageDefinition = {
   dependencies: {
     includes: [],
     globals:  [],
-    setup:    [],
+    setup: [
+      'pinMode($pin1, INPUT_PULLUP);',
+    ],
   },
 
-  implementation: { strategy: 'builtin', type: 'builtin' },
+  implementations: {
+    arduino_uno: {
+      strategy: 'graph',
+      version: 1,
+      entry: PUSH_BUTTON_SUBFLOW_GRAPH.entry,
+      exit: PUSH_BUTTON_SUBFLOW_GRAPH.exit,
+      graph: PUSH_BUTTON_SUBFLOW_GRAPH,
+      subflow: PUSH_BUTTON_SUBFLOW_GRAPH,
+    },
+    esp32_arduino: {
+      strategy: 'graph',
+      version: 1,
+      entry: PUSH_BUTTON_SUBFLOW_GRAPH.entry,
+      exit: PUSH_BUTTON_SUBFLOW_GRAPH.exit,
+      graph: PUSH_BUTTON_SUBFLOW_GRAPH,
+      subflow: PUSH_BUTTON_SUBFLOW_GRAPH,
+    },
+    generic: {
+      strategy: 'graph',
+      version: 1,
+      entry: PUSH_BUTTON_SUBFLOW_GRAPH.entry,
+      exit: PUSH_BUTTON_SUBFLOW_GRAPH.exit,
+      graph: PUSH_BUTTON_SUBFLOW_GRAPH,
+      subflow: PUSH_BUTTON_SUBFLOW_GRAPH,
+    },
+  },
+
+  implementation: {
+    strategy: 'graph',
+    version: 1,
+    entry: PUSH_BUTTON_SUBFLOW_GRAPH.entry,
+    exit: PUSH_BUTTON_SUBFLOW_GRAPH.exit,
+    graph: PUSH_BUTTON_SUBFLOW_GRAPH,
+    subflow: PUSH_BUTTON_SUBFLOW_GRAPH,
+  },
 };

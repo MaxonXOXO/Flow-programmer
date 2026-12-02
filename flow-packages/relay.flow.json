@@ -1,0 +1,34 @@
+{
+  "id": "relay",
+  "name": "Relay",
+  "version": "1.0.0",
+  "entry": "write_relay",
+  "exit": "write_relay",
+  "packagePins": {
+    "vcc": { "signal": "power" },
+    "in": { "signal": "digital_input" },
+    "gnd": { "signal": "ground" }
+  },
+  "outputs": {},
+  "nodes": [
+    {
+      "id": "start",
+      "type": "baseNode",
+      "position": { "x": 100, "y": 200 },
+      "data": { "label": "Start", "nodeType": "start", "params": {} }
+    },
+    {
+      "id": "write_relay",
+      "type": "baseNode",
+      "position": { "x": 340, "y": 200 },
+      "data": {
+        "label": "Digital Write",
+        "nodeType": "digital_write",
+        "params": { "pin": "$in", "value": "$state" }
+      }
+    }
+  ],
+  "edges": [
+    { "id": "e-start-write", "source": "start", "target": "write_relay", "sourceHandle": "flow", "targetHandle": "flow" }
+  ]
+}

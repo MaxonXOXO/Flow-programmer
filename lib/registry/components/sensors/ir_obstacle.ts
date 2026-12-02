@@ -1,4 +1,12 @@
 import { PackageDefinition } from '../types';
+import irObstacleFlowJson from '../../../../flow-packages/ir_obstacle.flow.json';
+
+const IR_OBSTACLE_SUBFLOW_GRAPH = {
+  entry: (irObstacleFlowJson as any).entry || 'read_obstacle',
+  exit: (irObstacleFlowJson as any).exit || 'return_obstacle',
+  nodes: (irObstacleFlowJson as any).nodes || [],
+  edges: (irObstacleFlowJson as any).edges || [],
+};
 
 export const IRObstaclePackage: PackageDefinition = {
   id: 'ir_obstacle',
@@ -28,8 +36,44 @@ export const IRObstaclePackage: PackageDefinition = {
   dependencies: {
     includes: [],
     globals:  [],
-    setup:    [],
+    setup: [
+      'pinMode($out, INPUT);',
+    ],
   },
 
-  implementation: { strategy: 'builtin', type: 'builtin' },
+  implementations: {
+    arduino_uno: {
+      strategy: 'graph',
+      version: 1,
+      entry: IR_OBSTACLE_SUBFLOW_GRAPH.entry,
+      exit: IR_OBSTACLE_SUBFLOW_GRAPH.exit,
+      graph: IR_OBSTACLE_SUBFLOW_GRAPH,
+      subflow: IR_OBSTACLE_SUBFLOW_GRAPH,
+    },
+    esp32_arduino: {
+      strategy: 'graph',
+      version: 1,
+      entry: IR_OBSTACLE_SUBFLOW_GRAPH.entry,
+      exit: IR_OBSTACLE_SUBFLOW_GRAPH.exit,
+      graph: IR_OBSTACLE_SUBFLOW_GRAPH,
+      subflow: IR_OBSTACLE_SUBFLOW_GRAPH,
+    },
+    generic: {
+      strategy: 'graph',
+      version: 1,
+      entry: IR_OBSTACLE_SUBFLOW_GRAPH.entry,
+      exit: IR_OBSTACLE_SUBFLOW_GRAPH.exit,
+      graph: IR_OBSTACLE_SUBFLOW_GRAPH,
+      subflow: IR_OBSTACLE_SUBFLOW_GRAPH,
+    },
+  },
+
+  implementation: {
+    strategy: 'graph',
+    version: 1,
+    entry: IR_OBSTACLE_SUBFLOW_GRAPH.entry,
+    exit: IR_OBSTACLE_SUBFLOW_GRAPH.exit,
+    graph: IR_OBSTACLE_SUBFLOW_GRAPH,
+    subflow: IR_OBSTACLE_SUBFLOW_GRAPH,
+  },
 };

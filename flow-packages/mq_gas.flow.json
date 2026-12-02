@@ -1,0 +1,48 @@
+{
+  "id": "mq_gas",
+  "name": "MQ Gas Sensor",
+  "version": "1.0.0",
+  "entry": "read_gas_level",
+  "exit": "return_gas_level",
+  "packagePins": {
+    "vcc": { "signal": "power" },
+    "do": { "signal": "digital_output" },
+    "ao": { "signal": "analog_output" },
+    "gnd": { "signal": "ground" }
+  },
+  "outputs": {
+    "gasLevel": { "type": "int" }
+  },
+  "nodes": [
+    {
+      "id": "start",
+      "type": "baseNode",
+      "position": { "x": 100, "y": 200 },
+      "data": { "label": "Start", "nodeType": "start", "params": {} }
+    },
+    {
+      "id": "read_gas_level",
+      "type": "baseNode",
+      "position": { "x": 340, "y": 200 },
+      "data": {
+        "label": "Analog Read",
+        "nodeType": "analog_read",
+        "params": { "pin": "$ao", "target": "gasLevel" }
+      }
+    },
+    {
+      "id": "return_gas_level",
+      "type": "baseNode",
+      "position": { "x": 580, "y": 200 },
+      "data": {
+        "label": "Return",
+        "nodeType": "return",
+        "params": { "value": "gasLevel" }
+      }
+    }
+  ],
+  "edges": [
+    { "id": "e-start-read", "source": "start", "target": "read_gas_level", "sourceHandle": "flow", "targetHandle": "flow" },
+    { "id": "e-read-return", "source": "read_gas_level", "target": "return_gas_level", "sourceHandle": "flow", "targetHandle": "flow" }
+  ]
+}

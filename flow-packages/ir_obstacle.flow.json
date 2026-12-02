@@ -1,0 +1,47 @@
+{
+  "id": "ir_obstacle",
+  "name": "IR Obstacle Sensor",
+  "version": "1.0.0",
+  "entry": "read_obstacle",
+  "exit": "return_obstacle",
+  "packagePins": {
+    "vcc": { "signal": "power" },
+    "out": { "signal": "digital_output" },
+    "gnd": { "signal": "ground" }
+  },
+  "outputs": {
+    "obstacle": { "type": "bool" }
+  },
+  "nodes": [
+    {
+      "id": "start",
+      "type": "baseNode",
+      "position": { "x": 100, "y": 200 },
+      "data": { "label": "Start", "nodeType": "start", "params": {} }
+    },
+    {
+      "id": "read_obstacle",
+      "type": "baseNode",
+      "position": { "x": 340, "y": 200 },
+      "data": {
+        "label": "Digital Read",
+        "nodeType": "digital_read",
+        "params": { "pin": "$out", "target": "obstacle" }
+      }
+    },
+    {
+      "id": "return_obstacle",
+      "type": "baseNode",
+      "position": { "x": 580, "y": 200 },
+      "data": {
+        "label": "Return",
+        "nodeType": "return",
+        "params": { "value": "obstacle" }
+      }
+    }
+  ],
+  "edges": [
+    { "id": "e-start-read", "source": "start", "target": "read_obstacle", "sourceHandle": "flow", "targetHandle": "flow" },
+    { "id": "e-read-return", "source": "read_obstacle", "target": "return_obstacle", "sourceHandle": "flow", "targetHandle": "flow" }
+  ]
+}

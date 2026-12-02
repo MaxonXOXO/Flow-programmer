@@ -1,0 +1,38 @@
+{
+  "id": "servo_motor",
+  "name": "Servo Motor",
+  "version": "1.0.0",
+  "entry": "servo_write",
+  "exit": "servo_write",
+  "packagePins": {
+    "vcc": { "signal": "power" },
+    "signal": { "signal": "pwm_input" },
+    "gnd": { "signal": "ground" }
+  },
+  "outputs": {},
+  "nodes": [
+    {
+      "id": "start",
+      "type": "baseNode",
+      "position": { "x": 100, "y": 200 },
+      "data": { "label": "Start", "nodeType": "start", "params": {} }
+    },
+    {
+      "id": "servo_write",
+      "type": "baseNode",
+      "position": { "x": 340, "y": 200 },
+      "data": {
+        "label": "Servo Write",
+        "nodeType": "peripheral_op",
+        "params": {
+          "op": "write",
+          "pin": "$signal",
+          "args": ["$angle"]
+        }
+      }
+    }
+  ],
+  "edges": [
+    { "id": "e-start-servo", "source": "start", "target": "servo_write", "sourceHandle": "flow", "targetHandle": "flow" }
+  ]
+}

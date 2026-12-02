@@ -1,0 +1,92 @@
+{
+  "id": "l293d",
+  "name": "L293D Motor Driver",
+  "version": "1.0.0",
+  "entry": "write_in1",
+  "exit": "write_en2",
+  "packagePins": {
+    "en1": { "signal": "pwm_input" },
+    "in1": { "signal": "digital_input" },
+    "in2": { "signal": "digital_input" },
+    "in3": { "signal": "digital_input" },
+    "in4": { "signal": "digital_input" },
+    "en2": { "signal": "pwm_input" }
+  },
+  "outputs": {},
+  "nodes": [
+    {
+      "id": "start",
+      "type": "baseNode",
+      "position": { "x": 100, "y": 200 },
+      "data": { "label": "Start", "nodeType": "start", "params": {} }
+    },
+    {
+      "id": "write_in1",
+      "type": "baseNode",
+      "position": { "x": 320, "y": 200 },
+      "data": {
+        "label": "IN1 Write",
+        "nodeType": "digital_write",
+        "params": { "pin": "$in1", "value": "$in1State" }
+      }
+    },
+    {
+      "id": "write_in2",
+      "type": "baseNode",
+      "position": { "x": 540, "y": 200 },
+      "data": {
+        "label": "IN2 Write",
+        "nodeType": "digital_write",
+        "params": { "pin": "$in2", "value": "$in2State" }
+      }
+    },
+    {
+      "id": "write_en1",
+      "type": "baseNode",
+      "position": { "x": 760, "y": 200 },
+      "data": {
+        "label": "EN1 PWM",
+        "nodeType": "pwm_write",
+        "params": { "pin": "$en1", "value": "$speedA" }
+      }
+    },
+    {
+      "id": "write_in3",
+      "type": "baseNode",
+      "position": { "x": 980, "y": 200 },
+      "data": {
+        "label": "IN3 Write",
+        "nodeType": "digital_write",
+        "params": { "pin": "$in3", "value": "$in3State" }
+      }
+    },
+    {
+      "id": "write_in4",
+      "type": "baseNode",
+      "position": { "x": 1200, "y": 200 },
+      "data": {
+        "label": "IN4 Write",
+        "nodeType": "digital_write",
+        "params": { "pin": "$in4", "value": "$in4State" }
+      }
+    },
+    {
+      "id": "write_en2",
+      "type": "baseNode",
+      "position": { "x": 1420, "y": 200 },
+      "data": {
+        "label": "EN2 PWM",
+        "nodeType": "pwm_write",
+        "params": { "pin": "$en2", "value": "$speedB" }
+      }
+    }
+  ],
+  "edges": [
+    { "id": "e-start-in1", "source": "start", "target": "write_in1", "sourceHandle": "flow", "targetHandle": "flow" },
+    { "id": "e-in1-in2", "source": "write_in1", "target": "write_in2", "sourceHandle": "flow", "targetHandle": "flow" },
+    { "id": "e-in2-en1", "source": "write_in2", "target": "write_en1", "sourceHandle": "flow", "targetHandle": "flow" },
+    { "id": "e-en1-in3", "source": "write_en1", "target": "write_in3", "sourceHandle": "flow", "targetHandle": "flow" },
+    { "id": "e-in3-in4", "source": "write_in3", "target": "write_in4", "sourceHandle": "flow", "targetHandle": "flow" },
+    { "id": "e-in4-en2", "source": "write_in4", "target": "write_en2", "sourceHandle": "flow", "targetHandle": "flow" }
+  ]
+}

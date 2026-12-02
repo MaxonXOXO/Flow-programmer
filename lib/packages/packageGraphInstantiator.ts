@@ -1,4 +1,4 @@
-import { Node, Edge } from '@xyflow/react';
+import type { GraphNodeData, GraphEdgeData } from '../compiler/api/types';
 import { PackageGraphInstance } from '../registry/components/types';
 import { getComponentPackage } from '../registry/components';
 import { resolvePackageImplementation } from '../compiler/packages/packageResolver';
@@ -8,26 +8,58 @@ export interface InstantiatePackageGraphParams {
   packageId: string;
   componentInstanceId?: string;
   targetId?: string;
+  instanceName?: string;
+}
+
+function sanitizeInstanceSymbol(id: string): string {
+  let s = id.replace(/[^a-zA-Z0-9_]/g, '_');
+  if (/^[0-9]/.test(s)) {
+    s = '_' + s;
+  }
+  return s;
+}
+
+/**
+ * Derives a deterministic compiler-safe instance symbol from canonical packageId and componentInstanceId.
+ * Preserves an explicit instanceName when already provided; never falls back to display label.
+ */
+export function deriveComponentInstanceName(
+  packageId: string,
+  componentInstanceId: string,
+  explicitInstanceName?: string
+): string {
+  if (typeof explicitInstanceName === 'string' && explicitInstanceName.trim() !== '') {
+    return sanitizeInstanceSymbol(explicitInstanceName.trim());
+  }
+  return sanitizeInstanceSymbol(`${packageId}_${componentInstanceId}`);
 }
 
 /**
  * Safely extracts and resolves the canonical package ID for any node object
  * from Flow Canvas or Schema Canvas without using display label heuristics.
+ * Authoritative source for `data.packageId`.
  */
-export function resolveCanonicalPackageId(node: any): string | undefined {
+export function resolveCanonicalPackageId(node: GraphNodeData | any): string | undefined {
   if (!node) return undefined;
   const data = node.data || {};
-  const candidate = 
-    data.params?.packageId || 
-    data.definition?.packageId || 
-    data.definition?.metadata?.id || 
-    data.definition?.id || 
-    data.packageId || 
+  const candidate =
+    data.params?.packageId ||
+    data.definition?.packageId ||
+    data.definition?.metadata?.id ||
+    data.definition?.id ||
+    data.packageId ||
+    node.packageId ||
     data.nodeType;
 
   if (!candidate || typeof candidate !== 'string') return undefined;
 
-  const normalized = normalizePackageId(candidate);
+  const trimmed = candidate.trim();
+  if (!trimmed) return undefined;
+  if (getComponentPackage(trimmed)) {
+    return trimmed;
+  }
+
+  const normalized = normalizePackageId(trimmed);
   try {
     const resolved = resolvePackageImplementation(normalized);
     if (resolved && resolved.packageId && resolved.packageId !== 'unknown') {
@@ -69,7 +101,7 @@ export function deepCloneData<T>(obj: T): T {
 export function instantiatePackageGraph(
   params: InstantiatePackageGraphParams
 ): PackageGraphInstance {
-  const { packageId, componentInstanceId, targetId = 'generic' } = params;
+  const { packageId, componentInstanceId, targetId = 'generic', instanceName: explicitInstanceName } = params;
 
   // 1. Resolve package
   const pkg = getComponentPackage(packageId);
@@ -114,12 +146,18 @@ export function instantiatePackageGraph(
   }
 
   // Perform deep cloning of nodes & edges
-  const clonedNodes: Node[] = deepCloneData(rawGraph.nodes);
-  const clonedEdges: Edge[] = deepCloneData(rawGraph.edges);
+  const clonedNodes: PackageGraphInstance['nodes'] = deepCloneData(rawGraph.nodes);
+  const clonedEdges: PackageGraphInstance['edges'] = deepCloneData(rawGraph.edges);
+  const resolvedInstanceName = deriveComponentInstanceName(
+    packageId,
+    componentInstanceId || packageId,
+    explicitInstanceName
+  );
 
   return {
     packageId,
     componentInstanceId,
+    instanceName: resolvedInstanceName,
     nodes: clonedNodes,
     edges: clonedEdges,
     entry,

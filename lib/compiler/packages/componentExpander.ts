@@ -1,4 +1,4 @@
-import { Node, Edge } from '@xyflow/react';
+import type { GraphNodeData, GraphEdgeData } from '../api/types';
 import { resolvePackage, resolvePackageImplementation, PackageResolverError } from './packageResolver';
 import { getComponentPackage } from '../../registry/components';
 import { PackageGraphInstance, TargetId, ComponentPackage } from '../../registry/components/types';
@@ -11,9 +11,12 @@ import {
 } from './packageValidator';
 import { ComponentPackageContract } from './packageContract';
 
-export interface ExpansionResult {
-  nodes: Node[];
-  edges: Edge[];
+export interface ExpansionResult<
+  TNode extends GraphNodeData = GraphNodeData,
+  TEdge extends GraphEdgeData = GraphEdgeData,
+> {
+  nodes: TNode[];
+  edges: TEdge[];
   hasExpandedComponents: boolean;
 }
 
@@ -22,13 +25,16 @@ export interface ComponentCompilationContext {
   targetId?: TargetId;
 }
 
-export interface ResolvedComponentGraphSource {
+export interface ResolvedComponentGraphSource<
+  TNode extends GraphNodeData = GraphNodeData,
+  TEdge extends GraphEdgeData = GraphEdgeData,
+> {
   source: 'instance' | 'package' | 'builtin';
   packageId: string;
   componentInstanceId?: string;
   graph?: {
-    nodes: Node[];
-    edges: Edge[];
+    nodes: TNode[];
+    edges: TEdge[];
     entry?: string;
     exit?: string;
   };
@@ -94,7 +100,7 @@ export function cloneData<T>(obj: T): T {
   return cloned as T;
 }
 
-export function cloneNode(node: Node): Node {
+export function cloneNode<TNode extends GraphNodeData = GraphNodeData>(node: TNode): TNode {
   return {
     ...node,
     position: node.position ? { ...node.position } : node.position,
@@ -102,7 +108,7 @@ export function cloneNode(node: Node): Node {
   };
 }
 
-export function cloneEdge(edge: Edge): Edge {
+export function cloneEdge<TEdge extends GraphEdgeData = GraphEdgeData>(edge: TEdge): TEdge {
   return {
     ...edge,
     data: edge.data ? cloneData(edge.data) : edge.data,
@@ -115,6 +121,21 @@ export function sanitizeIdentifier(id: string): string {
     s = '_' + s;
   }
   return s;
+}
+
+/**
+ * Derives a deterministic compiler-safe instance symbol from canonical packageId and componentInstanceId.
+ * Preserves an explicit instanceName when already provided; never falls back to display label.
+ */
+export function deriveInstanceName(
+  packageId: string,
+  componentInstanceId: string,
+  explicitInstanceName?: string
+): string {
+  if (typeof explicitInstanceName === 'string' && explicitInstanceName.trim() !== '') {
+    return sanitizeIdentifier(explicitInstanceName.trim());
+  }
+  return sanitizeIdentifier(`${packageId}_${componentInstanceId}`);
 }
 
 /**
@@ -136,10 +157,13 @@ export function normalizePin(p: string | undefined): string {
  * 2. Pristine Package template graph from COMPONENT_REGISTRY or inline definition.
  * 3. Builtin generator fallback.
  */
-export function resolveComponentGraphSource(
-  node: Node,
+export function resolveComponentGraphSource<
+  TNode extends GraphNodeData = GraphNodeData,
+  TEdge extends GraphEdgeData = GraphEdgeData,
+>(
+  node: TNode,
   context?: ComponentCompilationContext
-): ResolvedComponentGraphSource {
+): ResolvedComponentGraphSource<TNode, TEdge> {
   const nodeData = (node.data || {}) as any;
   const rawCandidate =
     nodeData.definition ||
@@ -174,8 +198,8 @@ export function resolveComponentGraphSource(
           packageId,
           componentInstanceId,
           graph: {
-            nodes: overrideInstance.nodes,
-            edges: overrideInstance.edges,
+            nodes: overrideInstance.nodes as unknown as TNode[],
+            edges: overrideInstance.edges as unknown as TEdge[],
             entry: overrideInstance.entry,
             exit: overrideInstance.exit,
           },
@@ -209,14 +233,17 @@ export function resolveComponentGraphSource(
 /**
  * Parses all physical wire connections between the MCU Board and Peripherals in the Schema graph.
  */
-export function parseSchemaPinConnections(
-  schemaNodes: Node[] = [],
-  schemaEdges: Edge[] = []
+export function parseSchemaPinConnections<
+  TNode extends GraphNodeData = GraphNodeData,
+  TEdge extends GraphEdgeData = GraphEdgeData,
+>(
+  schemaNodes: TNode[] = [],
+  schemaEdges: TEdge[] = []
 ): {
   connectionsByCompId: Record<string, Record<string, string>>;
-  compNodes: Node[];
+  compNodes: TNode[];
 } {
-  const isBoardNode = (n?: Node, edgeEndId?: string): boolean => {
+  const isBoardNode = (n?: TNode, edgeEndId?: string): boolean => {
     if (edgeEndId === 'arduino-uno' || edgeEndId === 'board' || edgeEndId === 'uno') return true;
     if (!n) return false;
     return (
@@ -229,7 +256,7 @@ export function parseSchemaPinConnections(
   };
 
   const connectionsByCompId: Record<string, Record<string, string>> = {};
-  const compNodes: Node[] = [];
+  const compNodes: TNode[] = [];
 
   schemaNodes.forEach(n => {
     if (!isBoardNode(n, n.id)) {
@@ -272,11 +299,58 @@ export function parseSchemaPinConnections(
  * with Schema Canvas component instances strictly using canonical identity.
  * Heuristics (label matching, substring ID matching, first-connected fallback) are rejected.
  */
+export function resolveCanonicalComponentInstanceId(
+  flowNode: GraphNodeData,
+  packageId: string,
+  schemaCompNodes: GraphNodeData[]
+): string {
+  const flowData = (flowNode.data || {}) as any;
+  const explicitCompId =
+    flowData.params?.componentInstanceId ||
+    flowData.componentInstanceId ||
+    flowData.params?.componentId ||
+    flowData.componentId ||
+    flowNode.componentInstanceId;
+
+  if (explicitCompId && typeof explicitCompId === 'string' && explicitCompId.trim() !== '') {
+    return explicitCompId.trim();
+  }
+
+  const directSchemaNode = schemaCompNodes.find(n => n.id === flowNode.id);
+  if (directSchemaNode) {
+    return directSchemaNode.id;
+  }
+
+  const matchingSchemaNodes = schemaCompNodes.filter(n => {
+    const sData = (n.data || {}) as any;
+    const rawPkgId =
+      sData.params?.packageId ||
+      sData.packageId ||
+      sData.definition?.metadata?.id ||
+      sData.definition?.id ||
+      sData.componentType ||
+      sData.nodeType;
+    const sPkgId =
+      typeof rawPkgId === 'string'
+        ? getComponentPackage(rawPkgId.trim())
+          ? rawPkgId.trim()
+          : normalizePackageId(rawPkgId)
+        : rawPkgId;
+    return sPkgId === packageId || sPkgId === flowData.packageId || sPkgId === flowData.params?.packageId;
+  });
+
+  if (matchingSchemaNodes.length === 1) {
+    return matchingSchemaNodes[0].id;
+  }
+
+  return flowNode.id;
+}
+
 export function resolveInstancePinsForFlowNode(
-  flowNode: Node,
+  flowNode: GraphNodeData,
   packageId: string,
   connectionsByCompId: Record<string, Record<string, string>>,
-  schemaCompNodes: Node[]
+  schemaCompNodes: GraphNodeData[]
 ): Record<string, string> {
   const flowData = (flowNode.data || {}) as any;
   const flowNodeId = flowNode.id;
@@ -339,13 +413,16 @@ function escapeRegex(str: string): string {
  * Stage 3: Expanded Graph Validation — validates entire expanded graph against canonical primitive rules.
  * Stage 4: Commit — returns the validated expanded graph atomically.
  */
-export function expandComponentGraphs(
-  flowNodes: Node[],
-  flowEdges: Edge[],
-  schemaNodes: Node[] = [],
-  schemaEdges: Edge[] = [],
+export function expandComponentGraphs<
+  TNode extends GraphNodeData = GraphNodeData,
+  TEdge extends GraphEdgeData = GraphEdgeData,
+>(
+  flowNodes: TNode[],
+  flowEdges: TEdge[],
+  schemaNodes: TNode[] = [],
+  schemaEdges: TEdge[] = [],
   context?: ComponentCompilationContext
-): ExpansionResult {
+): ExpansionResult<TNode, TEdge> {
   // Helper map of schema wiring connections
   const { connectionsByCompId, compNodes: schemaCompNodes } = parseSchemaPinConnections(schemaNodes, schemaEdges);
 
@@ -353,7 +430,7 @@ export function expandComponentGraphs(
   // STAGE 1: Boundary Validation
   // --------------------------------------------------------------------------
   const componentNodesToExpand: Array<{
-    node: Node;
+    node: TNode;
     packageId: string;
     pkg: ComponentPackage;
   }> = [];
@@ -388,7 +465,10 @@ export function expandComponentGraphs(
       );
     }
 
-    const packageId = normalizePackageId(rawPkgId);
+    const trimmedRawPkgId = rawPkgId.trim();
+    const packageId = getComponentPackage(trimmedRawPkgId)
+      ? trimmedRawPkgId
+      : normalizePackageId(trimmedRawPkgId);
 
     let pkg: ComponentPackage;
     if (nodeData.definition && typeof nodeData.definition === 'object') {
@@ -428,7 +508,7 @@ export function expandComponentGraphs(
     }
 
     // Adapt node for boundary validation (handles inline fixture definitions from headless unit tests)
-    const nodeToValidate: Node = {
+    const nodeToValidate: GraphNodeData = {
       ...node,
       data: {
         ...nodeData,
@@ -490,8 +570,8 @@ export function expandComponentGraphs(
   // --------------------------------------------------------------------------
   // STAGE 2: Deterministic Construction in Isolated Arrays
   // --------------------------------------------------------------------------
-  const resultNodes: Node[] = [];
-  const resultEdges: Edge[] = [];
+  const resultNodes: TNode[] = [];
+  const resultEdges: TEdge[] = [];
   const edgeRedirects: Array<{ instanceId: string; entryNodeId: string; exitNodeId: string }> = [];
 
   const componentMap = new Map<string, { packageId: string; pkg: ComponentPackage }>();
@@ -511,8 +591,18 @@ export function expandComponentGraphs(
     const sanitizedInstanceId = sanitizeIdentifier(instanceId);
     const nodeData = (node.data || {}) as any;
     const params = { ...(nodeData || {}), ...(nodeData.params || {}) };
+    const resolvedComponentInstanceId = resolveCanonicalComponentInstanceId(node, packageId, schemaCompNodes);
+    const explicitInstanceName =
+      typeof nodeData.instanceName === 'string' && nodeData.instanceName.trim() !== ''
+        ? nodeData.instanceName
+        : typeof node.instanceName === 'string' && node.instanceName.trim() !== ''
+          ? node.instanceName
+          : typeof nodeData.params?.instanceName === 'string' && nodeData.params.instanceName.trim() !== ''
+            ? nodeData.params.instanceName
+            : undefined;
+    const instanceName = deriveInstanceName(packageId, resolvedComponentInstanceId, explicitInstanceName);
 
-    const graphSource = resolveComponentGraphSource(node, context);
+    const graphSource = resolveComponentGraphSource<TNode, TEdge>(node, context);
     const internalGraph = graphSource.graph!;
 
     // 1. Resolve explicit entry & exit nodes
@@ -601,12 +691,16 @@ export function expandComponentGraphs(
     // 3. Resolve Properties Bindings
     if (Array.isArray(pkgDef.properties)) {
       for (const prop of pkgDef.properties) {
-        const propVal = params[prop.id] !== undefined ? params[prop.id] : prop.defaultValue;
+        const hasExplicitParam = params[prop.id] !== undefined && params[prop.id] !== '';
+        const propVal = hasExplicitParam ? params[prop.id] : prop.defaultValue;
         if (propVal !== undefined) {
           const strVal = String(propVal);
-          bindings[`$${prop.id}`] = strVal;
-          bindings[`$${prop.id.toUpperCase()}`] = strVal;
-          bindings[`$${prop.id.toLowerCase()}`] = strVal;
+          const alreadyBoundFromPin = bindings[`$${prop.id}`] !== undefined;
+          if (strVal !== '' || !alreadyBoundFromPin) {
+            bindings[`$${prop.id}`] = strVal;
+            bindings[`$${prop.id.toUpperCase()}`] = strVal;
+            bindings[`$${prop.id.toLowerCase()}`] = strVal;
+          }
         }
       }
     }
@@ -615,9 +709,13 @@ export function expandComponentGraphs(
     const outputVarMap: Record<string, string> = {};
 
     if (Array.isArray(pkgDef.outputs) && pkgDef.outputs.length > 0) {
+      const isSingleOutput = pkgDef.outputs.length === 1;
       for (const out of pkgDef.outputs) {
         const outId = out.id;
-        const boundVar = params.target || params[outId] || params.var || outId;
+        const boundVar =
+          params[outId] ||
+          (isSingleOutput ? params.target || params.var : undefined) ||
+          outId;
 
         outputVarMap[outId] = boundVar;
         bindings[outId] = boundVar;
@@ -628,8 +726,8 @@ export function expandComponentGraphs(
     }
 
     // 5. Collect internal variables for deterministic instance-scoped namespacing
-    const internalNodes: Node[] = internalGraph.nodes;
-    const internalEdges: Edge[] = internalGraph.edges;
+    const internalNodes: TNode[] = internalGraph.nodes;
+    const internalEdges: TEdge[] = internalGraph.edges;
 
     const outputKeys = new Set(Object.keys(outputVarMap));
     const outputValues = new Set(Object.values(outputVarMap));
@@ -649,6 +747,14 @@ export function expandComponentGraphs(
         (subNode.data as any)?.nodeType !== 'return'
       ) {
         internalVarNames.add(p.target);
+      }
+      if (
+        p.assignTo &&
+        typeof p.assignTo === 'string' &&
+        !outputKeys.has(p.assignTo) &&
+        !outputValues.has(p.assignTo)
+      ) {
+        internalVarNames.add(p.assignTo);
       }
     });
 
@@ -695,7 +801,7 @@ export function expandComponentGraphs(
     };
 
     // 6. Clone internal nodes with instance-prefixed IDs
-    const clonedSubNodes: Node[] = [];
+    const clonedSubNodes: TNode[] = [];
     for (const subNode of internalNodes) {
       const subNodeType = (subNode.data as any)?.nodeType || subNode.type;
       if (subNodeType === 'start' || subNode.id === 'start') {
@@ -738,6 +844,14 @@ export function expandComponentGraphs(
         }
       }
 
+      if (updatedNodeType === 'peripheral_op') {
+        clonedParams.peripheral = packageId;
+        clonedParams.componentInstanceId = resolvedComponentInstanceId;
+        if (typeof clonedParams.instanceName !== 'string' || clonedParams.instanceName.trim() === '') {
+          clonedParams.instanceName = instanceName;
+        }
+      }
+
       clonedSubNodes.push({
         ...subNode,
         id: newId,
@@ -745,9 +859,12 @@ export function expandComponentGraphs(
           ...subNode.data,
           nodeType: updatedNodeType,
           params: clonedParams,
+          sourcePackageId: packageId,
+          componentInstanceId: resolvedComponentInstanceId,
+          instanceName,
           packageInstanceId: instanceId,
         },
-      });
+      } as TNode);
     }
 
     resultNodes.push(...clonedSubNodes);
