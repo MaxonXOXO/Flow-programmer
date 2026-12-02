@@ -1,6 +1,12 @@
 import { CompilerBackend, BackendDiagnostic } from './types';
 import { ArduinoCppBackend } from './arduinoBackend';
 import { ESP32ArduinoBackend } from './esp32Backend';
+import {
+  ESP8266ArduinoBackend,
+  GenericCppBackend,
+  PicoSdkBackend,
+  STM32ArduinoBackend,
+} from './additionalBackends';
 import { ProgramNode, StatementNode, ExpressionNode, ProgramStatementNode } from '../ast/ast';
 
 class BackendRegistry {
@@ -29,6 +35,29 @@ class BackendRegistry {
     this.registerBackend(esp32Backend);
     this.targetMapping.set('esp32_arduino', esp32Backend.id);
     this.targetMapping.set('esp32', esp32Backend.id);
+
+    // 4. ESP8266 Arduino Framework
+    const esp8266Backend = new ESP8266ArduinoBackend();
+    this.registerBackend(esp8266Backend);
+    this.targetMapping.set('esp8266_arduino', esp8266Backend.id);
+    this.targetMapping.set('esp8266', esp8266Backend.id);
+
+    // 5. STM32 Arduino Framework
+    const stm32Backend = new STM32ArduinoBackend();
+    this.registerBackend(stm32Backend);
+    this.targetMapping.set('stm32_arduino', stm32Backend.id);
+    this.targetMapping.set('stm32', stm32Backend.id);
+
+    // 6. Raspberry Pi Pico SDK
+    const picoBackend = new PicoSdkBackend();
+    this.registerBackend(picoBackend);
+    this.targetMapping.set('pico_sdk', picoBackend.id);
+    this.targetMapping.set('rp2040', picoBackend.id);
+
+    // 7. Generic Universal Target
+    const genericBackend = new GenericCppBackend();
+    this.registerBackend(genericBackend);
+    this.targetMapping.set('generic', genericBackend.id);
   }
 
   public registerBackend(backend: CompilerBackend): void {

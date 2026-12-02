@@ -1,5 +1,7 @@
-import { Node, Edge } from '@xyflow/react';
-import { ProgramNode } from '../ast/ast';
+import type { GraphEdgeData, GraphNodeData } from '../api/types';
+import type { ProgramNode } from '../ast/ast';
+import type { ResolvedDependencies } from '../dependencies/types';
+import type { LoweredIRProgram } from '../ir/types';
 
 export interface GeneratedCode {
   main: string;
@@ -9,8 +11,8 @@ export interface GeneratedCode {
 export interface BackendContext {
   targetId: string;
   boardId?: string;
-  schemaNodes?: Node[];
-  schemaEdges?: Edge[];
+  schemaNodes?: GraphNodeData[];
+  schemaEdges?: GraphEdgeData[];
   options?: Record<string, unknown>;
 }
 
@@ -45,6 +47,12 @@ export interface CompilerBackend {
   generate(
     program: ProgramNode,
     context: BackendContext
+  ): GeneratedCode;
+
+  generateFromIR(
+    loweredIr: LoweredIRProgram,
+    deps: ResolvedDependencies,
+    context?: BackendContext
   ): GeneratedCode;
 
   validate?(
