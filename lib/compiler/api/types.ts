@@ -1,5 +1,6 @@
+import type { ProgramNode } from '../ast/ast';
 import type { CompilerDiagnostic } from '../diagnostics/types';
-import type { LoweredIRProgram } from '../ir/types';
+import type { IRProgram, LoweredIRProgram } from '../ir/types';
 import type { ResolvedDependencies } from '../dependencies/types';
 import type { ProjectBuildManifest } from '../build/types';
 
@@ -79,6 +80,7 @@ export interface CompileGraphInput {
 export interface CompileOptions {
   emitBuildManifest?: boolean;
   includeIr?: boolean;
+  includeAst?: boolean;
 }
 
 export interface CompileRequest {
@@ -87,12 +89,21 @@ export interface CompileRequest {
   options?: CompileOptions;
 }
 
+export interface CompileGeneratedCode {
+  main: string;
+  files: Record<string, string>;
+}
+
 export interface CompileResult {
   success: boolean;
   hardware?: ResolvedHardwareContract;
   diagnostics: CompilerDiagnostic[];
-  ir?: LoweredIRProgram;
-  generated?: { main: string; files: Record<string, string> };
+  ast?: ProgramNode;
+  ir?: IRProgram;
+  loweredIr?: LoweredIRProgram;
   dependencies?: ResolvedDependencies;
+  generatedCode?: CompileGeneratedCode;
+  /** Compatibility alias for generatedCode */
+  generated?: CompileGeneratedCode;
   buildManifest?: ProjectBuildManifest;
 }

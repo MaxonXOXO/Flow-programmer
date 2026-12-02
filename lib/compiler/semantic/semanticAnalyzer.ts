@@ -24,6 +24,22 @@ export interface ValidationError {
   hint?: string;
 }
 
+const STANDARD_HARDWARE_CONSTANTS = new Set<string>([
+  'HIGH',
+  'LOW',
+  'INPUT',
+  'OUTPUT',
+  'INPUT_PULLUP',
+  'LED_BUILTIN',
+  'true',
+  'false',
+  'NULL',
+  'nullptr',
+  'Serial',
+  'Wire',
+  'SPI',
+]);
+
 export class SemanticAnalyzer {
   private errors: ValidationError[] = [];
   private currentFunction: FunctionDeclarationNode | null = null;
@@ -422,12 +438,18 @@ export class SemanticAnalyzer {
       case 'Identifier': {
         const symbol = scope.lookup(expr.name);
         if (!symbol) {
-          this.pushDiagnostic(
-            'error',
-            'SEMANTIC_UNDEFINED_VARIABLE',
-            `Undefined variable: ${expr.name}`,
-            effectiveNodeId
+          const isBuiltInConstant = STANDARD_HARDWARE_CONSTANTS.has(expr.name);
+          const isActiveBoardPin = Boolean(
+            this.activeBoardId && this.resolveBoardPinId(this.activeBoardId, expr.name)
           );
+          if (!isBuiltInConstant && !isActiveBoardPin) {
+            this.pushDiagnostic(
+              'error',
+              'SEMANTIC_UNDEFINED_VARIABLE',
+              `Undefined variable: ${expr.name}`,
+              effectiveNodeId
+            );
+          }
         }
         break;
       }
