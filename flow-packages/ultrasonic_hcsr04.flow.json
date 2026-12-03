@@ -112,11 +112,13 @@
       "type": "baseNode",
       "position": { "x": 1780, "y": 200 },
       "data": {
-        "label": "Assignment",
-        "nodeType": "assignment",
+        "label": "Variable",
+        "nodeType": "variable",
         "params": {
-          "target": "distance",
-          "expression": "duration * 0.034 / 2"
+          "name": "distance",
+          "value": "duration * 0.034 / 2",
+          "expression": "duration * 0.034 / 2",
+          "varType": "float"
         }
       }
     },

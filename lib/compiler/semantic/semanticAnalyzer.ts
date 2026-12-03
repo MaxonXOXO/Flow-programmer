@@ -284,14 +284,18 @@ export class SemanticAnalyzer {
           scope: scope.scopeType,
           nodeId: stmt.nodeId,
         };
-        const success = scope.define(varSymbol);
-        if (!success) {
-          this.pushDiagnostic(
-            'error',
-            'SEMANTIC_REDECLARATION',
-            `Redeclaration Error: Variable "${stmt.name}" is already defined in this scope.`,
-            stmt.nodeId
-          );
+        const existingLocal = scope.lookupLocal(stmt.name);
+        if (existingLocal) {
+          if (!(stmt.autoDeclare && existingLocal.kind === 'variable')) {
+            this.pushDiagnostic(
+              'error',
+              'SEMANTIC_REDECLARATION',
+              `Redeclaration Error: Variable "${stmt.name}" is already defined in this scope.`,
+              stmt.nodeId
+            );
+          }
+        } else {
+          scope.define(varSymbol);
         }
         this.validateExpression(stmt.value, scope);
         if (stmt.value && stmt.value.kind === 'CallExpression') {

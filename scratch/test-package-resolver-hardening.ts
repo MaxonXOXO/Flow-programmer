@@ -151,8 +151,10 @@ async function runTests() {
     assert(normalizePackageId('button') === 'push_button', 'normalizePackageId converts "button" -> "push_button"');
     assert(normalizePackageId('btn') === 'push_button', 'normalizePackageId converts "btn" -> "push_button"');
     assert(normalizePackageId('motor') === 'dc_motor', 'normalizePackageId converts "motor" -> "dc_motor"');
-    assert(normalizePackageId('buzzer') === 'piezo_buzzer', 'normalizePackageId converts "buzzer" -> "piezo_buzzer"');
-    assert(normalizePackageId('relay') === 'relay_module', 'normalizePackageId converts "relay" -> "relay_module"');
+    assert(normalizePackageId('piezo_buzzer') === 'buzzer', 'normalizePackageId converts "piezo_buzzer" -> "buzzer"');
+    assert(normalizePackageId('relay_module') === 'relay', 'normalizePackageId converts "relay_module" -> "relay"');
+    assert(normalizePackageId('buzzer') === 'buzzer', 'normalizePackageId preserves canonical "buzzer"');
+    assert(normalizePackageId('relay') === 'relay', 'normalizePackageId preserves canonical "relay"');
     assert(normalizePackageId('stepper') === 'stepper_motor', 'normalizePackageId converts "stepper" -> "stepper_motor"');
     assert(normalizePackageId('bluetooth') === 'hc05_bluetooth', 'normalizePackageId converts "bluetooth" -> "hc05_bluetooth"');
     assert(normalizePackageId('nrf') === 'nrf24l01', 'normalizePackageId converts "nrf" -> "nrf24l01"');

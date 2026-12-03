@@ -25,7 +25,7 @@
         "nodeType": "peripheral_op",
         "params": {
           "op": "drive",
-          "args": ["$direction", "$speed"]
+          "args": ["\"$direction\"", "$speed"]
         }
       }
     }

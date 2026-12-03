@@ -34,8 +34,8 @@
       "position": { "x": 580, "y": 200 },
       "data": {
         "label": "Invert Active-Low",
-        "nodeType": "assignment",
-        "params": { "target": "pressed", "expression": "!rawState" }
+        "nodeType": "variable",
+        "params": { "name": "pressed", "value": "!rawState", "varType": "bool" }
       }
     },
     {

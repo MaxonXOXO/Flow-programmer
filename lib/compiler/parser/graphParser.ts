@@ -62,6 +62,7 @@ function toBoundaryEdge(edge: GraphEdgeData): any {
 
 export class GraphToASTCompiler {
   private visited: Set<string> = new Set();
+  private declaredVars: Set<string> = new Set();
   private flowNodes: readonly GraphNodeData[] = [];
   private flowEdges: readonly GraphEdgeData[] = [];
   private subFlows: Record<string, { nodes: GraphNodeData[]; edges: GraphEdgeData[] }> = {};
@@ -161,6 +162,7 @@ export class GraphToASTCompiler {
     });
 
     this.visited.clear();
+    this.declaredVars.clear();
     const body: ProgramStatementNode[] = [];
 
     // First, scan all subFlows to register their signatures in functionSignatures
@@ -221,6 +223,7 @@ export class GraphToASTCompiler {
         [...this.schemaNodes],
         [...this.schemaEdges]
       );
+      signature.params.forEach(p => subCompiler.declaredVars.add(p.name));
       const subStart = subFlow.nodes.find(n => n.data?.nodeType === 'start');
       const blockBody = subCompiler.compileBlock(subStart?.id, subFlow.nodes, subFlow.edges);
 
@@ -301,15 +304,27 @@ export class GraphToASTCompiler {
       this.visited.add(currentId);
 
       if (type === 'variable') {
-        const varName = data?.params?.name || 'x';
-        const rawValue = data?.params?.value || '0';
-        body.push({
-          kind: 'VariableDeclaration',
-          nodeId: currentId,
-          name: varName,
-          varType: rawValue.includes('.') ? 'float' : 'int',
-          value: parseExpressionString(rawValue, currentId)
-        } as VariableDeclarationNode);
+        const varName = data?.params?.name || data?.params?.target || 'x';
+        const rawValue = String(data?.params?.value ?? data?.params?.expression ?? '0');
+        const varType = data?.params?.varType ? String(data.params.varType) : (rawValue.includes('.') ? 'float' : 'int');
+        if (data?.sourcePackageId && this.declaredVars.has(varName)) {
+          body.push({
+            kind: 'Assignment',
+            nodeId: currentId,
+            name: varName,
+            value: parseExpressionString(rawValue, currentId)
+          } as AssignmentNode);
+        } else {
+          this.declaredVars.add(varName);
+          body.push({
+            kind: 'VariableDeclaration',
+            nodeId: currentId,
+            name: varName,
+            varType,
+            value: parseExpressionString(rawValue, currentId),
+            ...(data?.sourcePackageId ? { autoDeclare: true } : {})
+          } as VariableDeclarationNode);
+        }
       } else if (type === 'assignment') {
         const target = data?.params?.target || 'x';
         const expression = data?.params?.expression || '0';
@@ -402,18 +417,30 @@ export class GraphToASTCompiler {
       } else if (type === 'digital_read') {
         const targetVar = data?.params?.target || 'digitalVal';
         const pin = data?.params?.pin || '2';
-        body.push({
-          kind: 'VariableDeclaration',
+        const readExpr: ExpressionNode = {
+          kind: 'CallExpression',
           nodeId: currentId,
-          name: targetVar,
-          varType: 'int',
-          value: {
-            kind: 'CallExpression',
+          callee: 'digitalRead',
+          arguments: [parseExpressionString(pin, currentId)]
+        };
+        if (data?.sourcePackageId && this.declaredVars.has(targetVar)) {
+          body.push({
+            kind: 'Assignment',
             nodeId: currentId,
-            callee: 'digitalRead',
-            arguments: [parseExpressionString(pin, currentId)]
-          }
-        } as VariableDeclarationNode);
+            name: targetVar,
+            value: readExpr
+          } as AssignmentNode);
+        } else {
+          this.declaredVars.add(targetVar);
+          body.push({
+            kind: 'VariableDeclaration',
+            nodeId: currentId,
+            name: targetVar,
+            varType: 'int',
+            value: readExpr,
+            ...(data?.sourcePackageId ? { autoDeclare: true } : {})
+          } as VariableDeclarationNode);
+        }
       } else if (type === 'pwm_write') {
         body.push({
           kind: 'ExpressionStatement',
@@ -432,36 +459,60 @@ export class GraphToASTCompiler {
         const targetVar = data?.params?.target || 'duration';
         const pin = data?.params?.pin || '10';
         const pulseVal = data?.params?.value || 'HIGH';
-        body.push({
-          kind: 'VariableDeclaration',
+        const pulseExpr: ExpressionNode = {
+          kind: 'CallExpression',
           nodeId: currentId,
-          name: targetVar,
-          varType: 'unsigned long',
-          value: {
-            kind: 'CallExpression',
+          callee: 'pulseIn',
+          arguments: [
+            parseExpressionString(pin, currentId),
+            parseExpressionString(pulseVal, currentId)
+          ]
+        };
+        if (data?.sourcePackageId && this.declaredVars.has(targetVar)) {
+          body.push({
+            kind: 'Assignment',
             nodeId: currentId,
-            callee: 'pulseIn',
-            arguments: [
-              parseExpressionString(pin, currentId),
-              parseExpressionString(pulseVal, currentId)
-            ]
-          }
-        } as VariableDeclarationNode);
+            name: targetVar,
+            value: pulseExpr
+          } as AssignmentNode);
+        } else {
+          this.declaredVars.add(targetVar);
+          body.push({
+            kind: 'VariableDeclaration',
+            nodeId: currentId,
+            name: targetVar,
+            varType: 'unsigned long',
+            value: pulseExpr,
+            ...(data?.sourcePackageId ? { autoDeclare: true } : {})
+          } as VariableDeclarationNode);
+        }
       } else if (type === 'analog_read') {
         const targetVar = data?.params?.target || 'sensorVal';
         const pin = data?.params?.pin || 'A0';
-        body.push({
-          kind: 'VariableDeclaration',
+        const analogExpr: ExpressionNode = {
+          kind: 'CallExpression',
           nodeId: currentId,
-          name: targetVar,
-          varType: 'int',
-          value: {
-            kind: 'CallExpression',
+          callee: 'analogRead',
+          arguments: [parseExpressionString(pin, currentId)]
+        };
+        if (data?.sourcePackageId && this.declaredVars.has(targetVar)) {
+          body.push({
+            kind: 'Assignment',
             nodeId: currentId,
-            callee: 'analogRead',
-            arguments: [parseExpressionString(pin, currentId)]
-          }
-        } as VariableDeclarationNode);
+            name: targetVar,
+            value: analogExpr
+          } as AssignmentNode);
+        } else {
+          this.declaredVars.add(targetVar);
+          body.push({
+            kind: 'VariableDeclaration',
+            nodeId: currentId,
+            name: targetVar,
+            varType: 'int',
+            value: analogExpr,
+            ...(data?.sourcePackageId ? { autoDeclare: true } : {})
+          } as VariableDeclarationNode);
+        }
       } else if (type === 'tone') {
         const pin = String(data?.params?.pin ?? '8');
         const freq = String(data?.params?.frequency ?? data?.params?.freq ?? '1000');
@@ -645,6 +696,7 @@ export class GraphToASTCompiler {
           this.compilationContext
         );
         consequentCompiler.visited = new Set(this.visited);
+        consequentCompiler.declaredVars = new Set(this.declaredVars);
         const consequent = consequentCompiler.compileBlock(trueEdge?.target, nodes, edges, {
           stopAtNodeId: convergeNodeId,
         });
@@ -661,6 +713,7 @@ export class GraphToASTCompiler {
             this.compilationContext
           );
           alternateCompiler.visited = new Set(this.visited);
+          alternateCompiler.declaredVars = new Set(this.declaredVars);
           alternate = alternateCompiler.compileBlock(falseEdge.target, nodes, edges, {
             stopAtNodeId: convergeNodeId,
           });
@@ -711,6 +764,7 @@ export class GraphToASTCompiler {
               this.compilationContext
             );
             branchCompiler.visited = new Set(this.visited);
+            branchCompiler.declaredVars = new Set(this.declaredVars);
             const branchBlock = branchCompiler.compileBlock(branchEdge.target, nodes, edges, {
               stopAtNodeId: convergeNodeId,
             });
@@ -721,6 +775,7 @@ export class GraphToASTCompiler {
                 this.visited.add(v);
               }
             });
+            branchCompiler.declaredVars.forEach(v => this.declaredVars.add(v));
           }
         }
 
@@ -780,6 +835,8 @@ export class GraphToASTCompiler {
           this.compilationContext
         );
         bodyCompiler.visited = new Set(this.visited);
+        bodyCompiler.declaredVars = new Set(this.declaredVars);
+        bodyCompiler.declaredVars.add(loopVar);
         const loopBody = bodyCompiler.compileBlock(bodyEdge?.target, nodes, edges);
 
         body.push({

@@ -55,6 +55,7 @@ export interface VariableDeclarationNode extends BaseASTNode {
   name: string;
   varType: string;
   value: ExpressionNode;
+  autoDeclare?: boolean;
 }
 
 export interface AssignmentNode extends BaseASTNode {

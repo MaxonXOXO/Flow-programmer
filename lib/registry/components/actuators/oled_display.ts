@@ -60,7 +60,7 @@ export const OLEDDisplayPackage: PackageDefinition = {
       id: 'text',
       label: 'Text',
       type: 'string',
-      defaultValue: 'Hello',
+      defaultValue: '"Hello"',
       description: 'Text string or variable to render on the OLED display',
     },
     {
