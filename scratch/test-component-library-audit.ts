@@ -287,21 +287,20 @@ assert(
 );
 
 // ─────────────────────────────────────────────────────────────────
-// T5 — Existing builtin components remain recognized as builtin/native
+// T5 — All 22 registered components resolve to graph strategy
 // ─────────────────────────────────────────────────────────────────
-console.log('\n--- T5: Builtin / Native Recognition ---');
+console.log('\n--- T5: Graph Strategy Migration Completeness ---');
 
-const nonMigratedComponents = allComponents.filter(c => c.id !== 'ultrasonic_hcsr04' && c.id !== 'ldr_light');
-assert(nonMigratedComponents.length === 20, `T5: Exactly 20 non-migrated builtin components exist (found ${nonMigratedComponents.length})`);
+assert(allComponents.length === 22, `T5: Exactly 22 registered components exist (found ${allComponents.length})`);
 
-let allBuiltinsResolveCorrectly = true;
-for (const comp of nonMigratedComponents) {
+let allGraphsResolveCorrectly = true;
+for (const comp of allComponents) {
   const resolved = resolvePackageImplementation(comp);
-  if (resolved.strategy !== 'builtin' && resolved.strategy !== 'native') {
-    allBuiltinsResolveCorrectly = false;
+  if (resolved.strategy !== 'graph' || !resolved.graph || !resolved.entry || !resolved.exit) {
+    allGraphsResolveCorrectly = false;
   }
 }
-assert(allBuiltinsResolveCorrectly, 'T5: All 20 non-migrated components resolve to builtin/native strategy');
+assert(allGraphsResolveCorrectly, 'T5: All 22 components resolve to graph strategy with explicit entry/exit');
 
 // ─────────────────────────────────────────────────────────────────
 // T6 — Target support matrix can be generated without guessing

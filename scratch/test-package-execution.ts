@@ -11,8 +11,8 @@ function runPackageExecutionTests() {
   console.log('\n[Test 1] Resolving HC-SR04 package by ID...');
   const resolvedById = resolvePackageImplementation('ultrasonic_hcsr04');
   console.log('Resolved by ID:', resolvedById);
-  if (resolvedById.strategy !== 'builtin') {
-    throw new Error(`Test 1 failed: Expected strategy 'builtin', got '${resolvedById.strategy}'`);
+  if (resolvedById.strategy !== 'graph') {
+    throw new Error(`Test 1 failed: Expected strategy 'graph', got '${resolvedById.strategy}'`);
   }
   if (resolvedById.version !== 1) {
     throw new Error(`Test 1 failed: Expected version 1, got ${resolvedById.version}`);
@@ -25,20 +25,20 @@ function runPackageExecutionTests() {
   console.log('\n[Test 2] Resolving HC-SR04 package by PackageDefinition object...');
   const resolvedByObj = resolvePackageImplementation(UltrasonicHCSR04Package as any);
   console.log('Resolved by Object:', resolvedByObj);
-  if (resolvedByObj.strategy !== 'builtin') {
-    throw new Error(`Test 2 failed: Expected strategy 'builtin', got '${resolvedByObj.strategy}'`);
+  if (resolvedByObj.strategy !== 'graph') {
+    throw new Error(`Test 2 failed: Expected strategy 'graph', got '${resolvedByObj.strategy}'`);
   }
 
-  // Test 3: Dispatch Builtin Strategy
-  console.log('\n[Test 3] Dispatching builtin strategy for HC-SR04...');
+  // Test 3: Dispatch Graph Strategy
+  console.log('\n[Test 3] Dispatching graph strategy for HC-SR04...');
   const dispatchResult = dispatchPackageExecution('ultrasonic_hcsr04', { instanceName: 'ultrasonic_1' });
   console.log('Dispatch Result:', dispatchResult);
-  if (!dispatchResult.handled || dispatchResult.strategy !== 'builtin') {
-    throw new Error('Test 3 failed: Dispatching builtin package did not return handled builtin result');
+  if (!dispatchResult.handled || dispatchResult.strategy !== 'graph') {
+    throw new Error('Test 3 failed: Dispatching graph package did not return handled graph result');
   }
 
-  // Test 4: Subflow Placeholder Error Handling (Phase 6)
-  console.log('\n[Test 4] Testing Subflow strategy error placeholder (Phase 6)...');
+  // Test 4: Subflow Strategy Dispatch (Normalized to 'graph')
+  console.log('\n[Test 4] Testing Subflow strategy dispatch...');
   const mockSubflowPackage = {
     metadata: { id: 'mock_subflow', name: 'Mock Subflow' },
     pins: [],
@@ -47,23 +47,14 @@ function runPackageExecutionTests() {
     dependencies: { includes: [], globals: [], setup: [] },
     implementation: { strategy: 'subflow' as const, version: 1 }
   };
-  
-  let subflowErrorCaught = false;
-  try {
-    dispatchPackageExecution(mockSubflowPackage as any);
-  } catch (err: any) {
-    subflowErrorCaught = true;
-    console.log('Caught expected subflow error:', err.message);
-    if (!err.message.includes('Subflow package execution is not implemented yet')) {
-      throw new Error(`Test 4 failed: Unexpected error message '${err.message}'`);
-    }
-  }
-  if (!subflowErrorCaught) {
-    throw new Error('Test 4 failed: Expected Subflow strategy error was not thrown');
+
+  const subflowDispatch = dispatchPackageExecution(mockSubflowPackage as any);
+  if (!subflowDispatch.handled || subflowDispatch.strategy !== 'graph') {
+    throw new Error(`Test 4 failed: Expected handled graph dispatch for subflow, got ${JSON.stringify(subflowDispatch)}`);
   }
 
-  // Test 5: Native Placeholder Error Handling
-  console.log('\n[Test 5] Testing Native strategy error placeholder...');
+  // Test 5: Native Strategy Dispatch
+  console.log('\n[Test 5] Testing Native strategy dispatch...');
   const mockNativePackage = {
     metadata: { id: 'mock_native', name: 'Mock Native' },
     pins: [],
@@ -73,18 +64,9 @@ function runPackageExecutionTests() {
     implementation: { strategy: 'native' as const, version: 1 }
   };
 
-  let nativeErrorCaught = false;
-  try {
-    dispatchPackageExecution(mockNativePackage as any);
-  } catch (err: any) {
-    nativeErrorCaught = true;
-    console.log('Caught expected native error:', err.message);
-    if (!err.message.includes('Native package execution is not implemented yet')) {
-      throw new Error(`Test 5 failed: Unexpected error message '${err.message}'`);
-    }
-  }
-  if (!nativeErrorCaught) {
-    throw new Error('Test 5 failed: Expected Native strategy error was not thrown');
+  const nativeDispatch = dispatchPackageExecution(mockNativePackage as any);
+  if (!nativeDispatch.handled || nativeDispatch.strategy !== 'native') {
+    throw new Error(`Test 5 failed: Expected handled native dispatch, got ${JSON.stringify(nativeDispatch)}`);
   }
 
   // Test 6: Arduino Uno Generator Integration
@@ -104,7 +86,7 @@ function runPackageExecutionTests() {
     {
       id: 'comp_ultrasonic',
       type: 'componentNode',
-      data: { label: 'Ultrasonic HC-SR04', params: {} },
+      data: { label: 'Ultrasonic HC-SR04', packageId: 'ultrasonic_hcsr04', params: { packageId: 'ultrasonic_hcsr04' } },
       position: { x: 100, y: 0 }
     }
   ];
@@ -130,8 +112,8 @@ function runPackageExecutionTests() {
   const codeOutput = generator.generate(mockProgram, schemaNodes, schemaEdges);
   console.log('Generated Arduino Setup Code:\n', codeOutput.main);
   
-  if (!codeOutput.main.includes('ULTRASONIC_HC_SR04_TRIG') || !codeOutput.main.includes('pinMode')) {
-    throw new Error('Test 6 failed: Generated code output did not include expected setup pins');
+  if (!codeOutput.main.includes('ULTRASONIC_HCSR04_COMP_ULTRASONIC_TRIG') || !codeOutput.main.includes('pinMode')) {
+    throw new Error('Test 6 failed: Generated code output did not include expected canonical setup pins');
   }
 
   console.log('\n--- ALL PACKAGE EXECUTION MODEL TESTS PASSED ---');

@@ -57,6 +57,7 @@ const testSensorPack: PackageManifest = {
   components: {
     'env_temp_sensor': {
       id: 'env_temp_sensor',
+      version: '1.0.0',
       name: 'Precision Temperature Sensor',
       category: 'sensor',
       description: 'Digital temperature sensor',
@@ -89,7 +90,7 @@ const testSensorPack: PackageManifest = {
             entry: 'start_read_uno',
             exit: 'return_temp_uno',
             nodes: [
-              { id: 'start_read_uno', type: 'baseNode', data: { label: 'Start Read Uno', nodeType: 'gpio', params: { pin: '2', value: 'LOW' } } },
+              { id: 'start_read_uno', type: 'baseNode', data: { label: 'Start Read Uno', nodeType: 'digital_write', params: { pin: '2', value: 'LOW' } } },
               { id: 'delay_uno', type: 'baseNode', data: { nodeType: 'delay', params: { ms: '10' } } },
               { id: 'return_temp_uno', type: 'baseNode', data: { nodeType: 'assignment', params: { target: 'val', expression: '25.0' } } }
             ],
@@ -112,7 +113,7 @@ const testSensorPack: PackageManifest = {
             entry: 'start_read_esp',
             exit: 'return_temp_esp',
             nodes: [
-              { id: 'start_read_esp', type: 'baseNode', data: { nodeType: 'gpio', params: { pin: '4', value: 'LOW' } } },
+              { id: 'start_read_esp', type: 'baseNode', data: { label: 'Start Read ESP', nodeType: 'digital_write', params: { pin: '4', value: 'LOW' } } },
               { id: 'delay_esp', type: 'baseNode', data: { nodeType: 'delay', params: { ms: '2' } } },
               { id: 'return_temp_esp', type: 'baseNode', data: { nodeType: 'assignment', params: { target: 'val', expression: '25.0' } } }
             ],
@@ -133,6 +134,7 @@ const testSensorPack: PackageManifest = {
     },
     'env_humidity_sensor': {
       id: 'env_humidity_sensor',
+      version: '1.0.0',
       name: 'Precision Humidity Sensor',
       category: 'sensor',
       pins: [
@@ -235,6 +237,7 @@ console.log('\n--- T7: Graph vs Native vs Builtin Strategies ---');
 
 const nativeComp = registerComponent({
   id: 'custom_dsp_filter',
+  version: '1.0.0',
   name: 'DSP Math Filter',
   category: 'sensor',
   pins: [],
@@ -282,7 +285,7 @@ console.log('\n--- T9: Target-Aware Compilation ---');
 
 const targetNodes: Node[] = [
   { id: 'start_node', type: 'baseNode', data: { nodeType: 'start' }, position: { x: 0, y: 0 } },
-  { id: 'temp_sensor_node', type: 'componentNode', data: { packageId: 'env_temp_sensor', varTemp: 'val' }, position: { x: 200, y: 0 } }
+  { id: 'temp_sensor_node', type: 'componentNode', data: { packageId: 'env_temp_sensor', params: { packageId: 'env_temp_sensor', data: '2', target: 'val' } }, position: { x: 200, y: 0 } }
 ];
 const targetEdges: Edge[] = [
   { id: 'e1', source: 'start_node', target: 'temp_sensor_node', sourceHandle: 'flow', targetHandle: 'flow' }

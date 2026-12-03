@@ -1,6 +1,7 @@
 import { Node, Edge } from '@xyflow/react';
 import { expandComponentGraphs, sanitizeIdentifier } from '../lib/compiler/packages/componentExpander';
 import { GraphToASTCompiler } from '../lib/compiler/parser/graphParser';
+import { normalizeFlowGraph } from '../lib/compiler/parser/nodeNormalizer';
 import { ArduinoUnoGenerator } from '../lib/compiler/generator/arduinoGenerator';
 
 console.log('=== TEST B3: INSTANCE-SCOPED INTERNAL VARIABLE NAMES ===\n');
@@ -37,8 +38,8 @@ console.log('\n--- T1-T4: Two HC-SR04 Instances (Internal Vars & Bindings) ---')
 
 const schemaNodes: Node[] = [
   { id: 'arduino-uno', type: 'boardNode', data: { label: 'Arduino Uno' }, position: { x: 0, y: 0 } },
-  { id: 'sensor_A', type: 'componentNode', data: { label: 'Ultrasonic Front' }, position: { x: 0, y: 0 } },
-  { id: 'sensor_B', type: 'componentNode', data: { label: 'Ultrasonic Rear' }, position: { x: 0, y: 0 } }
+  { id: 'sensor_A', type: 'componentNode', data: { label: 'Ultrasonic Front', packageId: 'ultrasonic_hcsr04' }, position: { x: 0, y: 0 } },
+  { id: 'sensor_B', type: 'componentNode', data: { label: 'Ultrasonic Rear', packageId: 'ultrasonic_hcsr04' }, position: { x: 0, y: 0 } }
 ];
 
 const schemaEdges: Edge[] = [
@@ -102,12 +103,13 @@ const flowEdges: Edge[] = [
   { id: 'fe3', source: 'sensor_B', target: 'print_node', sourceHandle: 'flow', targetHandle: 'flow' }
 ];
 
-// Step A: Expand Component Graphs
-const expanded = expandComponentGraphs(flowNodes, flowEdges, schemaNodes, schemaEdges);
+// Step A: Normalize & Expand Component Graphs
+const normalized = normalizeFlowGraph(flowNodes, flowEdges);
+const expanded = expandComponentGraphs(normalized.nodes, normalized.edges, schemaNodes, schemaEdges);
 
 // T1 check: verify internal vars are unique (sensor_A_duration and sensor_B_duration)
 const durationVars = expanded.nodes
-  .map((n: Node) => (n.data as any)?.params?.var)
+  .map((n: Node) => (n.data as any)?.params?.target ?? (n.data as any)?.params?.var)
   .filter((v: any) => typeof v === 'string' && v.includes('duration'));
 
 assert(
@@ -192,7 +194,8 @@ const singleEdges: Edge[] = [
   { id: 'e1', source: 'start_node', target: 'hcsr04_single', sourceHandle: 'flow', targetHandle: 'flow' }
 ];
 
-const singleExpanded = expandComponentGraphs(singleNodes, singleEdges);
+const singleNormalized = normalizeFlowGraph(singleNodes, singleEdges);
+const singleExpanded = expandComponentGraphs(singleNormalized.nodes, singleNormalized.edges);
 const singleCompiler = new GraphToASTCompiler(singleExpanded.nodes, singleExpanded.edges);
 const singleAst = singleCompiler.compile();
 const singleResult = generator.generate(singleAst, [], []);

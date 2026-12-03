@@ -1,0 +1,897 @@
+import { compile } from '../lib/compiler/api';
+import type { CompileRequest, GraphEdgeData, GraphNodeData } from '../lib/compiler/api/types';
+import { buildProgramRelationshipModel } from '../lib/compiler/analysis';
+import { resolveDependencies } from '../lib/compiler/dependencies';
+import { buildIR, lowerIRForTarget } from '../lib/compiler/ir';
+import { expandComponentGraphs } from '../lib/compiler/packages/componentExpander';
+import { resolvePackageImplementation } from '../lib/compiler/packages/packageResolver';
+import { validateComponentPackage } from '../lib/compiler/packages/packageValidator';
+import { normalizeFlowGraph } from '../lib/compiler/parser/nodeNormalizer';
+import { GraphToASTCompiler } from '../lib/compiler/parser/graphParser';
+import { SemanticAnalyzer } from '../lib/compiler/semantic/semanticAnalyzer';
+import { SymbolTable } from '../lib/compiler/symbols/symbolTable';
+import { SimulationEngine } from '../lib/compiler/runtime/simulationEngine';
+import { getTarget, resolveHardwareContractDetailed } from '../lib/registry/boards';
+import { getAllComponents } from '../lib/registry/components';
+
+console.log('=== ADR 001 CORE STACK ACCEPTANCE TEST SUITE ===\n');
+
+let passed = 0;
+let failed = 0;
+
+function assert(condition: boolean, msg: string): void {
+  if (condition) {
+    console.log(`✅ [PASS] ${msg}`);
+    passed++;
+  } else {
+    console.error(`❌ [FAIL] ${msg}`);
+    failed++;
+  }
+}
+
+function buildUnoPinPool(): {
+  analog: string[];
+  pwm: string[];
+  digital: string[];
+  i2c: { sda: string; scl: string };
+  spi: { mosi: string; miso: string; sck: string; cs: string };
+  uart: { tx: string; rx: string };
+} {
+  return {
+    analog: ['A0', 'A1', 'A2', 'A3'],
+    pwm: ['D3', 'D5', 'D6', 'D9', 'D10', 'D11'],
+    digital: ['D2', 'D4', 'D7', 'D8', 'D12', 'D13', 'D3', 'D5', 'D6', 'D9', 'D10', 'D11'],
+    i2c: { sda: 'A4', scl: 'A5' },
+    spi: { mosi: 'D11', miso: 'D12', sck: 'D13', cs: 'D10' },
+    uart: { tx: 'D1', rx: 'D0' },
+  };
+}
+
+// ─────────────────────────────────────────────────────────────────
+// 1. Label-Change Invariance
+// ─────────────────────────────────────────────────────────────────
+console.log('--- 1. Label-Change Invariance ---');
+
+function createLabelTestRequest(label: string): CompileRequest {
+  return {
+    project: {
+      id: 'proj_label_invariance',
+      name: 'Label Invariance Probe',
+      version: 2,
+      hardware: {
+        boardId: 'arduino_uno',
+        targetId: 'arduino_uno',
+      },
+    },
+    graph: {
+      schema: {
+        nodes: [
+          { id: 'board', type: 'boardNode', data: { boardId: 'arduino_uno', label: 'Arduino Uno' }, position: { x: 0, y: 0 } },
+          {
+            id: 'comp_ldr_1',
+            type: 'componentNode',
+            data: {
+              packageId: 'ldr_light',
+              componentInstanceId: 'comp_ldr_1',
+              label,
+            },
+            position: { x: 250, y: 0 },
+          },
+        ],
+        edges: [
+          { id: 'se_ldr_1', source: 'board', target: 'comp_ldr_1', sourceHandle: 'A0', targetHandle: 'pin1' },
+        ],
+      },
+      flow: {
+        nodes: [
+          { id: 'start_1', type: 'baseNode', data: { nodeType: 'start', label: 'Start' }, position: { x: 0, y: 0 } },
+          {
+            id: 'comp_ldr_1',
+            type: 'componentNode',
+            data: {
+              nodeType: 'component',
+              packageId: 'ldr_light',
+              componentInstanceId: 'comp_ldr_1',
+              label,
+              params: {
+                packageId: 'ldr_light',
+                componentInstanceId: 'comp_ldr_1',
+                target: 'ambientLight',
+              },
+            },
+            position: { x: 200, y: 0 },
+          },
+          {
+            id: 'print_1',
+            type: 'baseNode',
+            data: { nodeType: 'print', label: 'Print', params: { message: 'ambientLight' } },
+            position: { x: 400, y: 0 },
+          },
+        ],
+        edges: [
+          { id: 'fe1', source: 'start_1', target: 'comp_ldr_1', sourceHandle: 'flow', targetHandle: 'flow' },
+          { id: 'fe2', source: 'comp_ldr_1', target: 'print_1', sourceHandle: 'flow', targetHandle: 'flow' },
+        ],
+      },
+    },
+  };
+}
+
+const labelReqA = createLabelTestRequest('Sunlight Sensor Alpha');
+const labelReqB = createLabelTestRequest('Completely Renamed Display Label 999 !!!');
+
+const labelResA = compile(labelReqA);
+const labelResB = compile(labelReqB);
+
+assert(labelResA.success === true, '1.1: First label variant compiled successfully');
+assert(labelResB.success === true, '1.2: Second label variant compiled successfully');
+assert(
+  Boolean(labelResA.generatedCode?.main) && labelResA.generatedCode?.main === labelResB.generatedCode?.main,
+  '1.3: Changing data.label produces byte-identical generated C++'
+);
+assert(
+  JSON.stringify(labelResA.ir) === JSON.stringify(labelResB.ir),
+  '1.4: Changing data.label produces identical IRProgram'
+);
+assert(
+  JSON.stringify(labelResA.dependencies) === JSON.stringify(labelResB.dependencies),
+  '1.5: Changing data.label produces identical ResolvedDependencies'
+);
+assert(
+  JSON.stringify(labelResA.buildManifest) === JSON.stringify(labelResB.buildManifest),
+  '1.6: Changing data.label produces identical ProjectBuildManifest'
+);
+
+const simA = new SimulationEngine();
+const simB = new SimulationEngine();
+simA.loadProgram(labelResA.loweredIr!, labelReqA.graph.schema.nodes);
+simB.loadProgram(labelResB.loweredIr!, labelReqB.graph.schema.nodes);
+const simKeysA = Object.keys((simA as unknown as { hardwareStates: Record<string, unknown> }).hardwareStates).sort();
+const simKeysB = Object.keys((simB as unknown as { hardwareStates: Record<string, unknown> }).hardwareStates).sort();
+
+assert(
+  simKeysA.length > 0 && JSON.stringify(simKeysA) === JSON.stringify(simKeysB),
+  `1.7: SimulationEngine hardwareStates keys are invariant under label change (${simKeysA.join(', ')})`
+);
+assert(
+  simA.getHardwareState('ldr_light_comp_ldr_1') !== undefined &&
+    simB.getHardwareState('ldr_light_comp_ldr_1') !== undefined,
+  '1.8: SimulationEngine resolves canonical key "ldr_light_comp_ldr_1" regardless of label'
+);
+
+// ─────────────────────────────────────────────────────────────────
+// 2. Duplicate Component Instances (Same Package & Same Label)
+// ─────────────────────────────────────────────────────────────────
+console.log('\n--- 2. Duplicate Component Instances (Same Package & Same Label) ---');
+
+const dupRequest: CompileRequest = {
+  project: {
+    id: 'proj_dup_instances',
+    name: 'Duplicate Instances',
+    version: 2,
+    hardware: { boardId: 'arduino_uno', targetId: 'arduino_uno' },
+  },
+  graph: {
+    schema: {
+      nodes: [
+        { id: 'board', type: 'boardNode', data: { boardId: 'arduino_uno', label: 'Arduino Uno' }, position: { x: 0, y: 0 } },
+        {
+          id: 'us_left',
+          type: 'componentNode',
+          data: { packageId: 'ultrasonic_hcsr04', componentInstanceId: 'us_left', label: 'Ultrasonic Sensor' },
+          position: { x: 250, y: 0 },
+        },
+        {
+          id: 'us_right',
+          type: 'componentNode',
+          data: { packageId: 'ultrasonic_hcsr04', componentInstanceId: 'us_right', label: 'Ultrasonic Sensor' },
+          position: { x: 250, y: 150 },
+        },
+      ],
+      edges: [
+        { id: 'se1', source: 'board', target: 'us_left', sourceHandle: 'D9', targetHandle: 'trig' },
+        { id: 'se2', source: 'board', target: 'us_left', sourceHandle: 'D10', targetHandle: 'echo' },
+        { id: 'se3', source: 'board', target: 'us_right', sourceHandle: 'D6', targetHandle: 'trig' },
+        { id: 'se4', source: 'board', target: 'us_right', sourceHandle: 'D7', targetHandle: 'echo' },
+      ],
+    },
+    flow: {
+      nodes: [
+        { id: 'start_1', type: 'baseNode', data: { nodeType: 'start' }, position: { x: 0, y: 0 } },
+        { id: 'decl_left', type: 'baseNode', data: { nodeType: 'variable', params: { name: 'distLeft', type: 'float', value: '0' } }, position: { x: 100, y: 0 } },
+        { id: 'decl_right', type: 'baseNode', data: { nodeType: 'variable', params: { name: 'distRight', type: 'float', value: '0' } }, position: { x: 150, y: 0 } },
+        {
+          id: 'us_left',
+          type: 'componentNode',
+          data: {
+            nodeType: 'component',
+            packageId: 'ultrasonic_hcsr04',
+            componentInstanceId: 'us_left',
+            label: 'Ultrasonic Sensor',
+            params: { packageId: 'ultrasonic_hcsr04', componentInstanceId: 'us_left', target: 'distLeft' },
+          },
+          position: { x: 250, y: 0 },
+        },
+        {
+          id: 'us_right',
+          type: 'componentNode',
+          data: {
+            nodeType: 'component',
+            packageId: 'ultrasonic_hcsr04',
+            componentInstanceId: 'us_right',
+            label: 'Ultrasonic Sensor',
+            params: { packageId: 'ultrasonic_hcsr04', componentInstanceId: 'us_right', target: 'distRight' },
+          },
+          position: { x: 400, y: 0 },
+        },
+        {
+          id: 'print_1',
+          type: 'baseNode',
+          data: { nodeType: 'print', params: { message: 'distLeft + distRight' } },
+          position: { x: 600, y: 0 },
+        },
+      ],
+      edges: [
+        { id: 'fe0a', source: 'start_1', target: 'decl_left', sourceHandle: 'flow', targetHandle: 'flow' },
+        { id: 'fe0b', source: 'decl_left', target: 'decl_right', sourceHandle: 'flow', targetHandle: 'flow' },
+        { id: 'fe1', source: 'decl_right', target: 'us_left', sourceHandle: 'flow', targetHandle: 'flow' },
+        { id: 'fe2', source: 'us_left', target: 'us_right', sourceHandle: 'flow', targetHandle: 'flow' },
+        { id: 'fe3', source: 'us_right', target: 'print_1', sourceHandle: 'flow', targetHandle: 'flow' },
+      ],
+    },
+  },
+};
+
+const dupRes = compile(dupRequest);
+const dupCpp = dupRes.generatedCode?.main || '';
+
+assert(dupRes.success === true, `2.1: Duplicate-instance project compiled cleanly (${dupRes.diagnostics.filter(d => d.severity === 'error').map(d => d.message).join('; ')})`);
+assert(dupCpp.includes('#define ULTRASONIC_HCSR04_US_LEFT_TRIG 9'), '2.2: Left ultrasonic TRIG #define is collision-free');
+assert(dupCpp.includes('#define ULTRASONIC_HCSR04_US_LEFT_ECHO 10'), '2.3: Left ultrasonic ECHO #define is collision-free');
+assert(dupCpp.includes('#define ULTRASONIC_HCSR04_US_RIGHT_TRIG 6'), '2.4: Right ultrasonic TRIG #define is collision-free');
+assert(dupCpp.includes('#define ULTRASONIC_HCSR04_US_RIGHT_ECHO 7'), '2.5: Right ultrasonic ECHO #define is collision-free');
+assert(
+  dupCpp.includes('us_left_duration') && dupCpp.includes('us_right_duration'),
+  '2.6: Scoped internal variables (us_left_duration, us_right_duration) are distinct'
+);
+assert(
+  !dupCpp.includes('ULTRASONIC_SENSOR_'),
+  '2.7: Display label "Ultrasonic Sensor" never leaks into C++ identifiers'
+);
+
+// ─────────────────────────────────────────────────────────────────
+// 3. All 22 flowpkg Components End-to-End Validation, Expansion & Compilation
+// ─────────────────────────────────────────────────────────────────
+console.log('\n--- 3. All 22 flowpkg Components Validation, Expansion & Compilation ---');
+
+const allComponents = getAllComponents();
+assert(allComponents.length === 22, `3.0: Component registry contains 22 components (found ${allComponents.length})`);
+
+for (const comp of allComponents) {
+  const pkgValidation = validateComponentPackage(comp);
+  assert(
+    pkgValidation.valid,
+    `3.1 [${comp.id}]: validateComponentPackage() passes (${pkgValidation.errors.join('; ')})`
+  );
+
+  const resolvedImpl = resolvePackageImplementation(comp, 'arduino_uno');
+  assert(
+    resolvedImpl.strategy === 'graph' && Boolean(resolvedImpl.graph),
+    `3.2 [${comp.id}]: resolves to strategy "graph" on arduino_uno`
+  );
+
+  const pool = buildUnoPinPool();
+  let analogIdx = 0;
+  let pwmIdx = 0;
+  let digitalIdx = 0;
+
+  const schemaEdges: GraphEdgeData[] = [];
+  const compInstanceId = `inst_${comp.id}`;
+
+  for (const pin of comp.pins) {
+    if (pin.signal === 'power' || pin.signal === 'ground') continue;
+    let boardPin: string | undefined;
+
+    if (pin.signal === 'i2c') {
+      const lower = pin.id.toLowerCase();
+      boardPin = lower.includes('scl') ? pool.i2c.scl : pool.i2c.sda;
+    } else if (pin.signal === 'spi') {
+      const lower = pin.id.toLowerCase();
+      if (lower.includes('mosi')) boardPin = pool.spi.mosi;
+      else if (lower.includes('miso')) boardPin = pool.spi.miso;
+      else if (lower.includes('sck')) boardPin = pool.spi.sck;
+      else boardPin = pool.spi.cs;
+    } else if (pin.signal === 'uart') {
+      const lower = pin.id.toLowerCase();
+      boardPin = lower.includes('tx') ? pool.uart.tx : pool.uart.rx;
+    } else if (pin.signal === 'analog_input' || pin.signal === 'analog_output') {
+      boardPin = pool.analog[analogIdx++ % pool.analog.length];
+    } else if (pin.signal === 'pwm_input' || pin.signal === 'pwm_output') {
+      boardPin = pool.pwm[pwmIdx++ % pool.pwm.length];
+    } else {
+      boardPin = pool.digital[digitalIdx++ % pool.digital.length];
+    }
+
+    if (boardPin) {
+      schemaEdges.push({
+        id: `se_${comp.id}_${pin.id}`,
+        source: 'board',
+        target: compInstanceId,
+        sourceHandle: boardPin,
+        targetHandle: pin.id,
+      });
+    }
+  }
+
+  const schemaNodes: GraphNodeData[] = [
+    { id: 'board', type: 'boardNode', data: { boardId: 'arduino_uno', label: 'Arduino Uno' }, position: { x: 0, y: 0 } },
+    {
+      id: compInstanceId,
+      type: 'componentNode',
+      data: { packageId: comp.id, componentInstanceId: compInstanceId, label: comp.name },
+      position: { x: 250, y: 0 },
+    },
+  ];
+
+  const primaryOut = comp.outputs[0]?.id;
+  const flowParams: Record<string, unknown> = {
+    packageId: comp.id,
+    componentInstanceId: compInstanceId,
+  };
+  if (primaryOut) {
+    flowParams[primaryOut] = `out_${comp.id}`;
+    if (comp.outputs.length === 1) {
+      flowParams.target = `out_${comp.id}`;
+    }
+  }
+
+  const flowNodes: GraphNodeData[] = [
+    { id: 'start_node', type: 'baseNode', data: { nodeType: 'start', label: 'Start' }, position: { x: 0, y: 0 } },
+    {
+      id: compInstanceId,
+      type: 'componentNode',
+      data: {
+        nodeType: 'component',
+        packageId: comp.id,
+        componentInstanceId: compInstanceId,
+        label: comp.name,
+        params: flowParams,
+      },
+      position: { x: 200, y: 0 },
+    },
+  ];
+
+  const flowEdges: GraphEdgeData[] = [
+    { id: `fe_${comp.id}_1`, source: 'start_node', target: compInstanceId, sourceHandle: 'flow', targetHandle: 'flow' },
+  ];
+
+  if (primaryOut) {
+    flowNodes.push({
+      id: 'print_node',
+      type: 'baseNode',
+      data: { nodeType: 'print', params: { message: `out_${comp.id}` } },
+      position: { x: 400, y: 0 },
+    });
+    flowEdges.push({
+      id: `fe_${comp.id}_2`,
+      source: compInstanceId,
+      target: 'print_node',
+      sourceHandle: 'flow',
+      targetHandle: 'flow',
+    });
+  }
+
+  const normalized = normalizeFlowGraph(flowNodes, flowEdges);
+  try {
+    const expanded = expandComponentGraphs(normalized.nodes, normalized.edges, schemaNodes, schemaEdges, {
+      targetId: 'arduino_uno',
+    });
+    assert(
+      expanded.hasExpandedComponents && !expanded.nodes.some(n => (n.data as Record<string, unknown>)?.nodeType === 'component'),
+      `3.3 [${comp.id}]: expands cleanly to canonical primitives`
+    );
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    assert(false, `3.3 [${comp.id}]: expands cleanly to canonical primitives (${msg})`);
+  }
+
+  const compRes = compile({
+    project: {
+      id: `proj_${comp.id}`,
+      name: `Test ${comp.id}`,
+      version: 2,
+      hardware: { boardId: 'arduino_uno', targetId: 'arduino_uno' },
+    },
+    graph: {
+      schema: { nodes: schemaNodes, edges: schemaEdges },
+      flow: { nodes: flowNodes, edges: flowEdges },
+    },
+  });
+
+  const errorMsgs = compRes.diagnostics.filter(d => d.severity === 'error').map(d => `[${d.code}] ${d.message}`);
+  assert(
+    compRes.success === true && Boolean(compRes.generatedCode?.main) && Boolean(compRes.buildManifest),
+    `3.4 [${comp.id}]: compiles end-to-end via compile() (errors: ${errorMsgs.join('; ') || 'none'})`
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────
+// 4. Zero Silent Uno Fallback
+// ─────────────────────────────────────────────────────────────────
+console.log('\n--- 4. Zero Silent Uno Fallback ---');
+
+const emptyFlowGraph = {
+  schema: { nodes: [], edges: [] },
+  flow: {
+    nodes: [{ id: 'start_1', type: 'baseNode', data: { nodeType: 'start' }, position: { x: 0, y: 0 } }],
+    edges: [],
+  },
+};
+
+const missingBoardRes = compile({
+  project: { name: 'Missing Board', version: 2, hardware: { boardId: '', targetId: 'arduino_uno' } },
+  graph: emptyFlowGraph,
+});
+assert(
+  missingBoardRes.success === false &&
+    missingBoardRes.diagnostics.some(d => d.severity === 'error' && d.code === 'HARDWARE_BOARD_MISSING'),
+  '4.1: Missing boardId produces HARDWARE_BOARD_MISSING without silent Uno fallback'
+);
+
+const unknownBoardRes = compile({
+  project: { name: 'Unknown Board', version: 2, hardware: { boardId: 'mystery_board_42', targetId: 'arduino_uno' } },
+  graph: emptyFlowGraph,
+});
+assert(
+  unknownBoardRes.success === false &&
+    unknownBoardRes.diagnostics.some(d => d.severity === 'error' && d.code === 'HARDWARE_BOARD_UNKNOWN'),
+  '4.2: Unknown boardId produces HARDWARE_BOARD_UNKNOWN without silent Uno fallback'
+);
+
+const missingTargetRes = compile({
+  project: { name: 'Missing Target', version: 2, hardware: { boardId: 'arduino_uno', targetId: '' } },
+  graph: emptyFlowGraph,
+});
+assert(
+  missingTargetRes.success === false &&
+    missingTargetRes.diagnostics.some(d => d.severity === 'error' && d.code === 'HARDWARE_TARGET_MISSING'),
+  '4.3: Missing targetId produces HARDWARE_TARGET_MISSING without silent Uno fallback'
+);
+
+const unknownTargetRes = compile({
+  project: { name: 'Unknown Target', version: 2, hardware: { boardId: 'arduino_uno', targetId: 'mystery_target_99' } },
+  graph: emptyFlowGraph,
+});
+assert(
+  unknownTargetRes.success === false &&
+    unknownTargetRes.diagnostics.some(d => d.severity === 'error' && d.code === 'HARDWARE_TARGET_UNKNOWN'),
+  '4.4: Unknown targetId produces HARDWARE_TARGET_UNKNOWN without silent Uno fallback'
+);
+
+const incompatibleHwRes = compile({
+  project: { name: 'Incompatible HW', version: 2, hardware: { boardId: 'esp32', targetId: 'arduino_uno' } },
+  graph: emptyFlowGraph,
+});
+assert(
+  incompatibleHwRes.success === false &&
+    incompatibleHwRes.diagnostics.some(d => d.severity === 'error' && d.code === 'HARDWARE_INCOMPATIBLE_TARGET'),
+  '4.5: Incompatible ESP32 + arduino_uno produces HARDWARE_INCOMPATIBLE_TARGET error'
+);
+
+// ─────────────────────────────────────────────────────────────────
+// 5. Target Lowering, Multi-Backend & Deterministic BuildManifest
+// ─────────────────────────────────────────────────────────────────
+console.log('\n--- 5. Target Lowering, Multi-Backend & BuildManifest ---');
+
+function createSimpleBlinkOrPwmRequest(
+  boardId: string,
+  targetId: string,
+  pin: string,
+  usePwm: boolean,
+  projectName: string
+): CompileRequest {
+  return {
+    project: {
+      id: `proj_${targetId}`,
+      name: projectName,
+      version: 2,
+      hardware: { boardId, targetId },
+    },
+    graph: {
+      schema: {
+        nodes: [{ id: 'board', type: 'boardNode', data: { boardId }, position: { x: 0, y: 0 } }],
+        edges: [],
+      },
+      flow: {
+        nodes: [
+          { id: 'start_1', type: 'baseNode', data: { nodeType: 'start' }, position: { x: 0, y: 0 } },
+          usePwm
+            ? {
+                id: 'pwm_1',
+                type: 'baseNode',
+                data: { nodeType: 'pwm_write', params: { pin, value: '128' } },
+                position: { x: 200, y: 0 },
+              }
+            : {
+                id: 'gpio_1',
+                type: 'baseNode',
+                data: { nodeType: 'digital_write', params: { pin, value: 'HIGH' } },
+                position: { x: 200, y: 0 },
+              },
+        ],
+        edges: [
+          {
+            id: 'e1',
+            source: 'start_1',
+            target: usePwm ? 'pwm_1' : 'gpio_1',
+            sourceHandle: 'flow',
+            targetHandle: 'flow',
+          },
+        ],
+      },
+    },
+  };
+}
+
+const unoBackendRes = compile(createSimpleBlinkOrPwmRequest('arduino_uno', 'arduino_uno', '9', true, 'Uno PWM'));
+assert(unoBackendRes.success === true, '5.1: arduino_uno compiles cleanly');
+assert(unoBackendRes.generatedCode?.main.includes('analogWrite(9, 128);') === true, '5.1b: arduino_uno emits analogWrite');
+assert(
+  Boolean(unoBackendRes.buildManifest?.files['platformio.ini']?.includes('board = uno')) &&
+    Boolean(unoBackendRes.buildManifest?.files['sketch.yaml']?.includes('arduino:avr:uno')) &&
+    Boolean(unoBackendRes.buildManifest?.files['flow-build.json']),
+  '5.1c: arduino_uno manifest emits platformio.ini, sketch.yaml, and flow-build.json'
+);
+
+const esp32PwmRes = compile(createSimpleBlinkOrPwmRequest('esp32', 'esp32_arduino', 'GPIO18', true, 'ESP32 LEDC'));
+const esp32Code = esp32PwmRes.generatedCode?.main || '';
+assert(esp32PwmRes.success === true, '5.2: esp32_arduino PWM compiles cleanly');
+assert(
+  esp32Code.includes('ledcSetup(') && esp32Code.includes('ledcAttachPin(') && esp32Code.includes('ledcWrite('),
+  '5.2b: esp32_arduino lowers pwm_write to LEDC API calls'
+);
+assert(
+  Boolean(esp32PwmRes.buildManifest?.files['sketch.yaml']?.includes('esp32:esp32:esp32')),
+  '5.2c: esp32_arduino manifest contains esp32:esp32:esp32 FQBN'
+);
+
+const esp8266Res = compile(createSimpleBlinkOrPwmRequest('nodemcu_v2', 'esp8266_arduino', 'D5', false, 'ESP8266 Blink'));
+assert(
+  esp8266Res.success === true &&
+    Boolean(esp8266Res.generatedCode?.main.includes('ESP8266 (Arduino Framework)')) &&
+    Boolean(esp8266Res.buildManifest?.files['sketch.yaml']?.includes('esp8266:esp8266:nodemcuv2')),
+  '5.3: esp8266_arduino compiles and generates nodemcuv2 manifest'
+);
+
+const stm32Res = compile(createSimpleBlinkOrPwmRequest('stm32_bluepill', 'stm32_arduino', 'PC13', false, 'STM32 Blink'));
+assert(
+  stm32Res.success === true &&
+    Boolean(stm32Res.generatedCode?.main.includes('STM32 (Arduino Framework)')) &&
+    Boolean(stm32Res.buildManifest?.files['platformio.ini']?.includes('bluepill_f103c8')),
+  '5.4: stm32_arduino compiles and generates bluepill_f103c8 manifest'
+);
+
+const picoRes = compile(createSimpleBlinkOrPwmRequest('raspberry_pi_pico', 'pico_sdk', 'GP25', false, 'Pico Blink'));
+assert(
+  picoRes.success === true &&
+    Boolean(picoRes.generatedCode?.main.includes('#include "pico/stdlib.h"')) &&
+    Boolean(picoRes.generatedCode?.main.includes('stdio_init_all()')),
+  '5.5: pico_sdk compiles with pico/stdlib.h and stdio_init_all()'
+);
+assert(
+  Boolean(picoRes.buildManifest?.files['CMakeLists.txt']?.includes('pico_sdk_init()')) &&
+    picoRes.buildManifest?.entrypoint === 'src/main.cpp',
+  '5.5b: pico_sdk manifest emits CMakeLists.txt and src/main.cpp entrypoint'
+);
+
+const genericRes = compile(createSimpleBlinkOrPwmRequest('stm32_bluepill', 'generic', 'PC13', false, 'Generic Blink'));
+assert(
+  genericRes.success === true &&
+    Boolean(genericRes.generatedCode?.main.includes('Generic Universal Target')) &&
+    Boolean(genericRes.buildManifest?.files['platformio.ini']?.includes('board = bluepill_f103c8')),
+  '5.6: generic target compiles on stm32_bluepill without silent Uno fallback'
+);
+
+const picoResRepeat = compile(createSimpleBlinkOrPwmRequest('raspberry_pi_pico', 'pico_sdk', 'GP25', false, 'Pico Blink'));
+assert(
+  JSON.stringify(picoRes.buildManifest) === JSON.stringify(picoResRepeat.buildManifest),
+  '5.7: ProjectBuildManifest is 100% deterministic across repeated invocations'
+);
+
+// ─────────────────────────────────────────────────────────────────
+// 6. Central Dependency Resolver: Deduplication & Conflict Diagnostics
+// ─────────────────────────────────────────────────────────────────
+console.log('\n--- 6. Central resolveDependencies Deduplication & Conflict Diagnostics ---');
+
+const dualI2cRes = compile({
+  project: {
+    name: 'Dual I2C',
+    version: 2,
+    hardware: { boardId: 'arduino_uno', targetId: 'arduino_uno' },
+  },
+  graph: {
+    schema: {
+      nodes: [
+        { id: 'board', type: 'boardNode', data: { boardId: 'arduino_uno' }, position: { x: 0, y: 0 } },
+        { id: 'oled_1', type: 'componentNode', data: { packageId: 'oled_display', componentInstanceId: 'oled_1' }, position: { x: 200, y: 0 } },
+        { id: 'lcd_1', type: 'componentNode', data: { packageId: 'lcd_16x2', componentInstanceId: 'lcd_1' }, position: { x: 200, y: 120 } },
+      ],
+      edges: [
+        { id: 'e1', source: 'board', target: 'oled_1', sourceHandle: 'A4', targetHandle: 'sda' },
+        { id: 'e2', source: 'board', target: 'oled_1', sourceHandle: 'A5', targetHandle: 'scl' },
+        { id: 'e3', source: 'board', target: 'lcd_1', sourceHandle: 'A4', targetHandle: 'sda' },
+        { id: 'e4', source: 'board', target: 'lcd_1', sourceHandle: 'A5', targetHandle: 'scl' },
+      ],
+    },
+    flow: {
+      nodes: [
+        { id: 'start_1', type: 'baseNode', data: { nodeType: 'start' }, position: { x: 0, y: 0 } },
+        {
+          id: 'oled_1',
+          type: 'componentNode',
+          data: { nodeType: 'component', packageId: 'oled_display', componentInstanceId: 'oled_1', params: { text: '"OLED"' } },
+          position: { x: 200, y: 0 },
+        },
+        {
+          id: 'lcd_1',
+          type: 'componentNode',
+          data: { nodeType: 'component', packageId: 'lcd_16x2', componentInstanceId: 'lcd_1', params: { text: '"LCD"' } },
+          position: { x: 400, y: 0 },
+        },
+      ],
+      edges: [
+        { id: 'fe1', source: 'start_1', target: 'oled_1', sourceHandle: 'flow', targetHandle: 'flow' },
+        { id: 'fe2', source: 'oled_1', target: 'lcd_1', sourceHandle: 'flow', targetHandle: 'flow' },
+      ],
+    },
+  },
+});
+
+const wireIncludesCount = (dualI2cRes.dependencies?.includes || []).filter(inc => inc.includes('Wire.h')).length;
+assert(dualI2cRes.success === true, '6.1: Shared I2C bus (OLED + LCD on A4/A5) compiles without false pin conflict');
+assert(wireIncludesCount === 1, `6.2: Wire.h deduplicated to exactly 1 include (got ${wireIncludesCount})`);
+
+const pinConflictRes = compile({
+  project: {
+    name: 'Pin Conflict',
+    version: 2,
+    hardware: { boardId: 'arduino_uno', targetId: 'arduino_uno' },
+  },
+  graph: {
+    schema: {
+      nodes: [
+        { id: 'board', type: 'boardNode', data: { boardId: 'arduino_uno' }, position: { x: 0, y: 0 } },
+        { id: 'led_1', type: 'componentNode', data: { packageId: 'led', componentInstanceId: 'led_1' }, position: { x: 200, y: 0 } },
+        { id: 'led_2', type: 'componentNode', data: { packageId: 'led', componentInstanceId: 'led_2' }, position: { x: 200, y: 120 } },
+      ],
+      edges: [
+        { id: 'e1', source: 'board', target: 'led_1', sourceHandle: 'D9', targetHandle: 'anode' },
+        { id: 'e2', source: 'board', target: 'led_2', sourceHandle: 'D9', targetHandle: 'anode' },
+      ],
+    },
+    flow: {
+      nodes: [
+        { id: 'start_1', type: 'baseNode', data: { nodeType: 'start' }, position: { x: 0, y: 0 } },
+        { id: 'led_1', type: 'componentNode', data: { nodeType: 'component', packageId: 'led', componentInstanceId: 'led_1' }, position: { x: 200, y: 0 } },
+        { id: 'led_2', type: 'componentNode', data: { nodeType: 'component', packageId: 'led', componentInstanceId: 'led_2' }, position: { x: 400, y: 0 } },
+      ],
+      edges: [
+        { id: 'fe1', source: 'start_1', target: 'led_1', sourceHandle: 'flow', targetHandle: 'flow' },
+        { id: 'fe2', source: 'led_1', target: 'led_2', sourceHandle: 'flow', targetHandle: 'flow' },
+      ],
+    },
+  },
+});
+
+assert(
+  pinConflictRes.success === false &&
+    pinConflictRes.diagnostics.some(d => d.code === 'DEPENDENCY_PIN_CONFLICT'),
+  '6.3: Exclusive GPIO pin collision on D9 emits DEPENDENCY_PIN_CONFLICT'
+);
+
+// Direct resolveDependencies test for library version conflict, I2C address conflict, and target header incompatibility
+const unoHw = resolveHardwareContractDetailed('arduino_uno', 'arduino_uno').hardware!;
+const conflictIr = buildIR({ kind: 'Program', body: [] }, unoHw, [], []);
+conflictIr.components.push(
+  {
+    instanceId: 'comp_a',
+    packageId: 'pkg_a',
+    instanceName: 'pkg_a_comp_a',
+    pins: { sda: 'A4', scl: 'A5' },
+    params: { address: '0x3C' },
+    requiredHeaders: ['<Wire.h>', '<Wire.h>'],
+    requiredLibraries: ['FastDriver@1.0.0'],
+    globals: [],
+    setupStatements: [],
+  },
+  {
+    instanceId: 'comp_b',
+    packageId: 'pkg_b',
+    instanceName: 'pkg_b_comp_b',
+    pins: { sda: 'A4', scl: 'A5' },
+    params: { address: '0x3C' },
+    requiredHeaders: ['Wire.h'],
+    requiredLibraries: ['FastDriver@2.0.0'],
+    globals: [],
+    setupStatements: [],
+  }
+);
+conflictIr.pinBindings.push(
+  { componentInstanceId: 'comp_a', packageId: 'pkg_a', instanceName: 'pkg_a_comp_a', componentPin: 'cs', boardPin: 'D10', signal: 'spi_cs' },
+  { componentInstanceId: 'comp_b', packageId: 'pkg_b', instanceName: 'pkg_b_comp_b', componentPin: 'csn', boardPin: 'D10', signal: 'spi_cs' }
+);
+
+const unoLoweredConflict = lowerIRForTarget(conflictIr, getTarget('arduino_uno'));
+const depsConflict = resolveDependencies(unoLoweredConflict, getTarget('arduino_uno'));
+
+assert(
+  depsConflict.includes.filter(i => i.includes('Wire.h')).length === 1,
+  '6.4: resolveDependencies deduplicates repeated Wire.h headers across components'
+);
+assert(
+  depsConflict.diagnostics.some(d => d.code === 'DEPENDENCY_LIBRARY_VERSION_CONFLICT'),
+  '6.5: resolveDependencies detects DEPENDENCY_LIBRARY_VERSION_CONFLICT'
+);
+assert(
+  depsConflict.diagnostics.some(d => d.code === 'DEPENDENCY_I2C_ADDRESS_CONFLICT'),
+  '6.6: resolveDependencies detects DEPENDENCY_I2C_ADDRESS_CONFLICT'
+);
+assert(
+  depsConflict.diagnostics.some(d => d.code === 'DEPENDENCY_SPI_CS_CONFLICT'),
+  '6.7: resolveDependencies detects DEPENDENCY_SPI_CS_CONFLICT'
+);
+
+const picoHw = resolveHardwareContractDetailed('raspberry_pi_pico', 'pico_sdk').hardware!;
+const picoIncompatIr = buildIR({ kind: 'Program', body: [] }, picoHw, [], []);
+picoIncompatIr.components.push({
+  instanceId: 'servo_1',
+  packageId: 'servo_motor',
+  instanceName: 'servo_motor_servo_1',
+  pins: { signal: 'GP2' },
+  params: {},
+  requiredHeaders: ['<Servo.h>'],
+  requiredLibraries: [],
+  globals: [],
+  setupStatements: [],
+});
+const picoLowered = lowerIRForTarget(picoIncompatIr, getTarget('pico_sdk'));
+const picoDeps = resolveDependencies(picoLowered, getTarget('pico_sdk'));
+assert(
+  picoDeps.diagnostics.some(d => d.code === 'DEPENDENCY_TARGET_INCOMPATIBLE'),
+  '6.8: resolveDependencies flags Arduino-specific Servo.h on pico_sdk via DEPENDENCY_TARGET_INCOMPATIBLE'
+);
+
+// ─────────────────────────────────────────────────────────────────
+// 7. Program Relationship Model & Board-Aware SemanticAnalyzer
+// ─────────────────────────────────────────────────────────────────
+console.log('\n--- 7. buildProgramRelationshipModel & Board-Aware SemanticAnalyzer ---');
+
+const relNodes: GraphNodeData[] = [
+  { id: 'start_1', type: 'baseNode', data: { nodeType: 'start' }, position: { x: 0, y: 0 } },
+  {
+    id: 'use_before_node',
+    type: 'baseNode',
+    data: { nodeType: 'print', params: { message: 'earlyVar' } },
+    position: { x: 150, y: 0 },
+  },
+  {
+    id: 'def_unused_node',
+    type: 'baseNode',
+    data: { nodeType: 'variable', params: { name: 'deadVar', type: 'int', value: '42' } },
+    position: { x: 300, y: 0 },
+  },
+  {
+    id: 'def_late_node',
+    type: 'baseNode',
+    data: { nodeType: 'variable', params: { name: 'earlyVar', type: 'int', value: '7' } },
+    position: { x: 450, y: 0 },
+  },
+];
+const relEdges: GraphEdgeData[] = [
+  { id: 're1', source: 'start_1', target: 'use_before_node', sourceHandle: 'flow', targetHandle: 'flow' },
+  { id: 're2', source: 'use_before_node', target: 'def_unused_node', sourceHandle: 'flow', targetHandle: 'flow' },
+  { id: 're3', source: 'def_unused_node', target: 'def_late_node', sourceHandle: 'flow', targetHandle: 'flow' },
+];
+
+const relNorm = normalizeFlowGraph(relNodes, relEdges);
+const relProgram = new GraphToASTCompiler(relNorm.nodes, relNorm.edges).compile();
+const relModel = buildProgramRelationshipModel(relNorm.nodes, relNorm.edges, { program: relProgram });
+
+assert(
+  relModel.diagnostics.some(d => d.code === 'USE_BEFORE_DEF'),
+  '7.1: buildProgramRelationshipModel detects USE_BEFORE_DEF'
+);
+assert(
+  relModel.diagnostics.some(d => d.code === 'UNREAD_DEFINITION'),
+  '7.2: buildProgramRelationshipModel detects UNREAD_DEFINITION'
+);
+
+const semAnalyzer = new SemanticAnalyzer();
+const espValidAst = new GraphToASTCompiler(
+  [
+    { id: 'start_1', type: 'baseNode', data: { nodeType: 'start' }, position: { x: 0, y: 0 } },
+    { id: 'read_34', type: 'baseNode', data: { nodeType: 'analog_read', params: { pin: 'GPIO34', target: 'adcVal' } }, position: { x: 200, y: 0 } },
+  ],
+  [{ id: 'e1', source: 'start_1', target: 'read_34', sourceHandle: 'flow', targetHandle: 'flow' }]
+).compile();
+const espValidDiags = semAnalyzer.analyzeDiagnostics(espValidAst, new SymbolTable(null, 'global'), 'esp32');
+assert(
+  !espValidDiags.some(d => d.severity === 'error'),
+  '7.3: Board-aware SemanticAnalyzer allows analogRead(GPIO34) on esp32'
+);
+
+const espInvalidAnalogAst = new GraphToASTCompiler(
+  [
+    { id: 'start_1', type: 'baseNode', data: { nodeType: 'start' }, position: { x: 0, y: 0 } },
+    { id: 'read_23', type: 'baseNode', data: { nodeType: 'analog_read', params: { pin: 'GPIO23', target: 'adcVal' } }, position: { x: 200, y: 0 } },
+  ],
+  [{ id: 'e1', source: 'start_1', target: 'read_23', sourceHandle: 'flow', targetHandle: 'flow' }]
+).compile();
+const espInvalidAnalogDiags = semAnalyzer.analyzeDiagnostics(espInvalidAnalogAst, new SymbolTable(null, 'global'), 'esp32');
+assert(
+  espInvalidAnalogDiags.some(d => d.code === 'SEMANTIC_PIN_NO_ANALOG'),
+  '7.4: Board-aware SemanticAnalyzer rejects analogRead(GPIO23) on esp32 with SEMANTIC_PIN_NO_ANALOG'
+);
+
+const espInputOnlyWriteAst = new GraphToASTCompiler(
+  [
+    { id: 'start_1', type: 'baseNode', data: { nodeType: 'start' }, position: { x: 0, y: 0 } },
+    { id: 'write_34', type: 'baseNode', data: { nodeType: 'digital_write', params: { pin: 'GPIO34', value: 'HIGH' } }, position: { x: 200, y: 0 } },
+  ],
+  [{ id: 'e1', source: 'start_1', target: 'write_34', sourceHandle: 'flow', targetHandle: 'flow' }]
+).compile();
+const espInputOnlyDiags = semAnalyzer.analyzeDiagnostics(espInputOnlyWriteAst, new SymbolTable(null, 'global'), 'esp32');
+assert(
+  espInputOnlyDiags.some(d => d.code === 'SEMANTIC_PIN_NO_DIGITAL_OUTPUT'),
+  '7.5: Board-aware SemanticAnalyzer rejects digitalWrite(GPIO34) on input-only ESP32 pin'
+);
+
+const unoInvalidAnalogAst = new GraphToASTCompiler(
+  [
+    { id: 'start_1', type: 'baseNode', data: { nodeType: 'start' }, position: { x: 0, y: 0 } },
+    { id: 'read_13', type: 'baseNode', data: { nodeType: 'analog_read', params: { pin: 'D13', target: 'adcVal' } }, position: { x: 200, y: 0 } },
+  ],
+  [{ id: 'e1', source: 'start_1', target: 'read_13', sourceHandle: 'flow', targetHandle: 'flow' }]
+).compile();
+const unoInvalidAnalogDiags = semAnalyzer.analyzeDiagnostics(unoInvalidAnalogAst, new SymbolTable(null, 'global'), 'arduino_uno');
+assert(
+  unoInvalidAnalogDiags.some(d => d.code === 'SEMANTIC_PIN_NO_ANALOG'),
+  '7.6: Board-aware SemanticAnalyzer rejects analogRead(D13) on arduino_uno with SEMANTIC_PIN_NO_ANALOG'
+);
+
+// ─────────────────────────────────────────────────────────────────
+// 8. Stateless Per-Invocation Compiler Isolation
+// ─────────────────────────────────────────────────────────────────
+console.log('\n--- 8. Stateless Per-Invocation Compiler Isolation ---');
+
+const isolatedReq = createLabelTestRequest('Stateless Probe');
+const isolatedSnapshot = JSON.stringify(isolatedReq);
+
+const firstRun = compile(isolatedReq);
+// Interleave completely different target compilations between runs
+compile(createSimpleBlinkOrPwmRequest('esp32', 'esp32_arduino', 'GPIO18', true, 'Interleave ESP32'));
+compile(createSimpleBlinkOrPwmRequest('raspberry_pi_pico', 'pico_sdk', 'GP25', false, 'Interleave Pico'));
+compile(dupRequest);
+const secondRun = compile(isolatedReq);
+
+assert(
+  JSON.stringify(isolatedReq) === isolatedSnapshot,
+  '8.1: compile() never mutates caller CompileRequest inputs'
+);
+assert(
+  firstRun.success && secondRun.success &&
+    firstRun.generatedCode?.main === secondRun.generatedCode?.main &&
+    JSON.stringify(firstRun.ir) === JSON.stringify(secondRun.ir) &&
+    JSON.stringify(firstRun.loweredIr) === JSON.stringify(secondRun.loweredIr) &&
+    JSON.stringify(firstRun.dependencies) === JSON.stringify(secondRun.dependencies) &&
+    JSON.stringify(firstRun.buildManifest) === JSON.stringify(secondRun.buildManifest),
+  '8.2: Repeated compile() after interleaved multi-target compilations is 100% stateless & byte-identical'
+);
+
+console.log('\n==================================================');
+console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
+console.log('==================================================\n');
+
+if (failed > 0) {
+  process.exit(1);
+}

@@ -1,6 +1,7 @@
 import { Node, Edge } from '@xyflow/react';
 import { expandComponentGraphs } from '../lib/compiler/packages/componentExpander';
 import { GraphToASTCompiler } from '../lib/compiler/parser/graphParser';
+import { normalizeFlowGraph } from '../lib/compiler/parser/nodeNormalizer';
 import { ArduinoUnoGenerator } from '../lib/compiler/generator/arduinoGenerator';
 import { UltrasonicHCSR04Package } from '../lib/registry/components/sensors/ultrasonic_hcsr04';
 
@@ -78,7 +79,8 @@ const flowEdges: Edge[] = [
   { id: 'e2', source: 'sensor_inst1', target: 'print_node', sourceHandle: 'flow', targetHandle: 'flow' }
 ];
 
-const expanded = expandComponentGraphs(flowNodes, flowEdges);
+const normalizedFlow = normalizeFlowGraph(flowNodes, flowEdges);
+const expanded = expandComponentGraphs(normalizedFlow.nodes, normalizedFlow.edges);
 
 // T2 check: incoming edge from start_node targets sensor_inst1_trig_low_1
 const incomingEdge = expanded.edges.find((e: Edge) => e.source === 'start_node');
@@ -110,9 +112,15 @@ const reversedNodes: Node[] = [...originalNodes].reverse();
 
 const customPackageDef = {
   ...UltrasonicHCSR04Package,
+  id: 'custom_reordered_hcsr04',
+  version: '1.0.0',
   metadata: { ...UltrasonicHCSR04Package.metadata, id: 'custom_reordered_hcsr04' },
+  implementations: undefined,
   implementation: {
-    strategy: 'builtin' as const,
+    strategy: 'graph' as const,
+    version: 1,
+    entry: 'trig_low_1',
+    exit: 'return_distance',
     graph: {
       entry: 'trig_low_1',
       exit: 'return_distance',
@@ -166,8 +174,15 @@ assert(
 console.log('\n--- T5: Missing Entry Validation ---');
 
 const missingEntryPackage = {
+  id: 'missing_entry_pkg',
+  version: '1.0.0',
   metadata: { id: 'missing_entry_pkg', category: 'sensor' as const },
+  pins: [],
+  outputs: [],
+  properties: [],
+  dependencies: {},
   implementation: {
+    strategy: 'graph' as const,
     graph: {
       exit: 'return_node',
       nodes: [{ id: 'work_node', type: 'baseNode', data: { nodeType: 'delay' } }],
@@ -197,11 +212,18 @@ assertThrows(
 console.log('\n--- T6: Missing Exit Validation ---');
 
 const missingExitPackage = {
+  id: 'missing_exit_pkg',
+  version: '1.0.0',
   metadata: { id: 'missing_exit_pkg', category: 'sensor' as const },
+  pins: [],
+  outputs: [],
+  properties: [],
+  dependencies: {},
   implementation: {
+    strategy: 'graph' as const,
     graph: {
       entry: 'trig_node',
-      nodes: [{ id: 'trig_node', type: 'baseNode', data: { nodeType: 'gpio' } }],
+      nodes: [{ id: 'trig_node', type: 'baseNode', data: { nodeType: 'digital_write' } }],
       edges: []
     }
   }
@@ -228,8 +250,15 @@ assertThrows(
 console.log('\n--- T7: Invalid Entry Node ID Validation ---');
 
 const invalidEntryPackage = {
+  id: 'invalid_entry_pkg',
+  version: '1.0.0',
   metadata: { id: 'invalid_entry_pkg', category: 'sensor' as const },
+  pins: [],
+  outputs: [],
+  properties: [],
+  dependencies: {},
   implementation: {
+    strategy: 'graph' as const,
     graph: {
       entry: 'nonexistent_entry_id',
       exit: 'valid_exit_id',
@@ -249,7 +278,7 @@ const invalidEntryEdges: Edge[] = [
 
 assertThrows(
   () => expandComponentGraphs(invalidEntryNodes, invalidEntryEdges),
-  'declares entry node ID "nonexistent_entry_id", which does not exist',
+  'entry node ID "nonexistent_entry_id" does not exist',
   'T7: Package graph with nonexistent entry ID throws clear error'
 );
 
@@ -260,8 +289,15 @@ assertThrows(
 console.log('\n--- T8: Invalid Exit Node ID Validation ---');
 
 const invalidExitPackage = {
+  id: 'invalid_exit_pkg',
+  version: '1.0.0',
   metadata: { id: 'invalid_exit_pkg', category: 'sensor' as const },
+  pins: [],
+  outputs: [],
+  properties: [],
+  dependencies: {},
   implementation: {
+    strategy: 'graph' as const,
     graph: {
       entry: 'valid_entry_id',
       exit: 'nonexistent_exit_id',
@@ -281,7 +317,7 @@ const invalidExitEdges: Edge[] = [
 
 assertThrows(
   () => expandComponentGraphs(invalidExitNodes, invalidExitEdges),
-  'declares exit node ID "nonexistent_exit_id", which does not exist',
+  'exit node ID "nonexistent_exit_id" does not exist',
   'T8: Package graph with nonexistent exit ID throws clear error'
 );
 
@@ -292,8 +328,15 @@ assertThrows(
 console.log('\n--- Bonus: Single-Node Component Subflow (entry === exit) ---');
 
 const singleNodePackage = {
+  id: 'single_node_pkg',
+  version: '1.0.0',
   metadata: { id: 'single_node_pkg', category: 'actuator' as const },
+  pins: [],
+  outputs: [],
+  properties: [],
+  dependencies: {},
   implementation: {
+    strategy: 'graph' as const,
     graph: {
       entry: 'sole_step',
       exit: 'sole_step',

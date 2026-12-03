@@ -62,7 +62,7 @@ const codeA0 = backendUno.generate(astA0, { targetId: 'arduino_uno', boardId: 'a
 assert(codeA0.main.includes('analogRead(A0)'), 'T2: LDR bound to A0 generates analogRead(A0)');
 assert(codeA0.main.includes('int lightVal = analogRead(A0);'), 'T2: Variable lightVal declared and assigned from A0 read');
 assert(codeA0.main.includes('pinMode(A0, INPUT);'), 'T2: LDR bound to A0 generates pinMode(A0, INPUT)');
-assert(codeA0.main.includes('#define LDR_SENSOR_PIN1 A0') || codeA0.main.includes('#define LDR_LIGHT_SENSOR_PIN1 A0'), 'T2: LDR bound to A0 generates define A0');
+assert(codeA0.main.includes('#define LDR_LIGHT_COMP_LDR_1_PIN1 A0'), 'T2: LDR bound to A0 generates canonical instance define A0');
 
 // ─────────────────────────────────────────────────────────────────
 // T2.1 — LDR $PIN1 resolves to Uno A1 (Observed Failure Case)
@@ -86,7 +86,7 @@ const flowEdgesA1: Edge[] = [
 const compilerA1 = new GraphToASTCompiler(flowNodesA1, flowEdgesA1, {}, {}, schemaNodesA1, schemaEdgesA1, { targetId: 'arduino_uno' });
 const codeA1 = backendUno.generate(compilerA1.compile(), { targetId: 'arduino_uno', boardId: 'arduino_uno', schemaNodes: schemaNodesA1, schemaEdges: schemaEdgesA1 });
 
-assert(codeA1.main.includes('#define LDR_LIGHT_SENSOR_PIN1 A1'), 'T2.1: LDR bound to A1 produces #define LDR_LIGHT_SENSOR_PIN1 A1');
+assert(codeA1.main.includes('#define LDR_LIGHT_COMP_LDR_1_PIN1 A1'), 'T2.1: LDR bound to A1 produces #define LDR_LIGHT_COMP_LDR_1_PIN1 A1');
 assert(codeA1.main.includes('pinMode(A1, INPUT);'), 'T2.1: LDR bound to A1 produces pinMode(A1, INPUT);');
 assert(codeA1.main.includes('int lightVal = analogRead(A1);'), 'T2.1: LDR bound to A1 produces analogRead(A1);');
 assert(!codeA1.main.includes('pinMode(A0, INPUT);'), 'T2.1: CRITICAL: LDR A1 does NOT produce stale pinMode(A0, INPUT);');
@@ -160,7 +160,7 @@ const schemaEdgesBad: Edge[] = [
 ];
 
 const validator = new CompilerValidator();
-const valErrors = validator.validate(astA0, schemaNodesBad, schemaEdgesBad);
+const valErrors = validator.validate(astA0, schemaNodesBad, schemaEdgesBad, 'arduino_uno');
 assert(valErrors.some(e => e.message.includes('analog') || e.message.includes('Digital') || e.message.includes('D13')), 'T5: Connection of LDR analog pin to D13 flagged as error');
 
 // ─────────────────────────────────────────────────────────────────
@@ -248,7 +248,7 @@ const codeESP34 = backendESP32.generate(compilerESP34.compile(), { targetId: 'es
 
 assert(codeESP34.main.includes('analogRead(GPIO34)'), 'T10: ESP32 LDR bound to GPIO34 generates analogRead(GPIO34)');
 assert(codeESP34.main.includes('pinMode(GPIO34, INPUT);'), 'T10: ESP32 LDR bound to GPIO34 generates pinMode(GPIO34, INPUT);');
-assert(codeESP34.main.includes('#define LDR_SENSOR_PIN1 GPIO34'), 'T10: ESP32 LDR define matches GPIO34');
+assert(codeESP34.main.includes('#define LDR_LIGHT_COMP_LDR_ESP34_PIN1 GPIO34'), 'T10: ESP32 LDR define matches GPIO34');
 assert(!codeESP34.main.includes('pinMode(A0, INPUT)'), 'T10: ESP32 output contains NO stale pinMode(A0, INPUT)');
 assert(!codeESP34.main.includes('distance'), 'T10: ESP32 output contains NO stale distance');
 
@@ -264,7 +264,7 @@ const codeESP35 = backendESP32.generate(compilerESP35.compile(), { targetId: 'es
 
 assert(codeESP35.main.includes('analogRead(GPIO35)'), 'T11: ESP32 LDR bound to GPIO35 generates analogRead(GPIO35)');
 assert(codeESP35.main.includes('pinMode(GPIO35, INPUT);'), 'T11: ESP32 LDR bound to GPIO35 generates pinMode(GPIO35, INPUT);');
-assert(codeESP35.main.includes('#define LDR_SENSOR_PIN1 GPIO35'), 'T11: ESP32 LDR define matches GPIO35');
+assert(codeESP35.main.includes('#define LDR_LIGHT_COMP_LDR_ESP35_PIN1 GPIO35'), 'T11: ESP32 LDR define matches GPIO35');
 assert(!codeESP35.main.includes('analogRead(GPIO34)'), 'T11: ESP32 GPIO35 does NOT contain old GPIO34');
 assert(!codeESP35.main.includes('pinMode(GPIO34, INPUT)'), 'T11: ESP32 GPIO35 does NOT contain old pinMode GPIO34');
 assert(!codeESP35.main.includes('pinMode(A0, INPUT)'), 'T11: ESP32 GPIO35 contains NO stale pinMode(A0, INPUT)');
@@ -277,7 +277,7 @@ const schemaNodesESPBad: Node[] = [
 const schemaEdgesESPBad: Edge[] = [
   { id: 'esp-ebad', source: 'board', target: 'comp-ldr-espbad', sourceHandle: 'GPIO23', targetHandle: 'pin1' },
 ];
-const espValErrors = validator.validate(compilerESP35.compile(), schemaNodesESPBad, schemaEdgesESPBad);
+const espValErrors = validator.validate(compilerESP35.compile(), schemaNodesESPBad, schemaEdgesESPBad, 'esp32');
 assert(espValErrors.some(e => e.message.includes('analog') || e.message.includes('Digital') || e.message.includes('GPIO23')), 'T12: ESP32 LDR on digital-only GPIO23 flagged as error');
 
 // ─────────────────────────────────────────────────────────────────
@@ -402,7 +402,7 @@ console.log('\n--- T21: Generated Artifact Consistency Audit ---');
 // For LDR pin1 -> A1
 // sketch.ino
 const sketchMain = codeA1.main;
-assert(sketchMain.includes('#define LDR_LIGHT_SENSOR_PIN1 A1'), 'T21: sketch.ino define has A1');
+assert(sketchMain.includes('#define LDR_LIGHT_COMP_LDR_1_PIN1 A1'), 'T21: sketch.ino define has A1');
 assert(sketchMain.includes('pinMode(A1, INPUT);'), 'T21: sketch.ino setup has pinMode(A1, INPUT)');
 assert(sketchMain.includes('analogRead(A1)'), 'T21: sketch.ino runtime has analogRead(A1)');
 assert(!sketchMain.includes('A0'), 'T21: sketch.ino has zero occurrences of stale A0');

@@ -199,9 +199,12 @@ const flowNodes = [
       label: 'Ultrasonic HC-SR04',
       packageId: 'ultrasonic_hcsr04',
       componentInstanceId: 'sensor_1',
-      trigPin: 9,
-      echoPin: 10,
-      distance: 'dist_val',
+      params: {
+        packageId: 'ultrasonic_hcsr04',
+        trigPin: '9',
+        echoPin: '10',
+        varDist: 'dist_val',
+      },
     },
   },
 ];

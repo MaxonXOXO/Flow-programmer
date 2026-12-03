@@ -46,6 +46,8 @@ testLabels.forEach((label) => {
         nodeType: 'custom_sensor',
         params: {
           packageId: 'ultrasonic_hcsr04',
+          trigPin: '9',
+          echoPin: '10',
           varDist: 'distance_val'
         }
       },
@@ -99,19 +101,26 @@ const badPackageEdges: Edge[] = [
   { id: 'e1', source: 'start_node', target: 'bad_pkg_inst', sourceHandle: 'flow', targetHandle: 'flow' }
 ];
 
-const resolvedBadPkg = resolvePackageImplementation('some_nonexistent_package');
+let resolverThrew = false;
+try {
+  resolvePackageImplementation('some_nonexistent_package');
+} catch (err: any) {
+  resolverThrew = err?.code === 'PACKAGE_NOT_FOUND';
+}
 assert(
-  !resolvedBadPkg.graph && !resolvedBadPkg.subflow && resolvedBadPkg.packageId === 'some_nonexistent_package',
-  'resolvePackageImplementation("some_nonexistent_package") returns unresolved package'
+  resolverThrew,
+  'resolvePackageImplementation("some_nonexistent_package") throws PACKAGE_NOT_FOUND instead of guessing'
 );
 
-const expandedBadPkg = expandComponentGraphs(badPackageNode, badPackageEdges);
-const guessedHcSr04 = expandedBadPkg.nodes.some(
-  (n: Node) => n.id.includes('bad_pkg_inst_') && (n.data as any)?.label?.includes('HC-SR04')
-);
+let expanderThrew = false;
+try {
+  expandComponentGraphs(badPackageNode, badPackageEdges);
+} catch (err: any) {
+  expanderThrew = err?.code === 'PACKAGE_NOT_FOUND';
+}
 assert(
-  !guessedHcSr04,
-  'Expansion with nonexistent packageId did NOT guess HC-SR04 from label "Ultrasonic HC-SR04 Distance Sensor"'
+  expanderThrew,
+  'Expansion with nonexistent packageId rejects with PACKAGE_NOT_FOUND and does NOT guess HC-SR04 from label'
 );
 
 // ─────────────────────────────────────────────────────────────────
@@ -134,6 +143,8 @@ const customLabelNodes: Node[] = [
       nodeType: 'some_sensor_node',
       params: {
         packageId: 'ultrasonic_hcsr04',
+        trigPin: '9',
+        echoPin: '10',
         varDist: 'my_dist'
       }
     },
