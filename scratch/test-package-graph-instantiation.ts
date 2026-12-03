@@ -1,5 +1,6 @@
 import { instantiatePackageGraph } from '../lib/packages/packageGraphInstantiator';
-import { getComponentPackage, componentsRegistry } from '../lib/registry/components';
+import { getComponentPackage, registerComponent, componentsRegistry } from '../lib/registry/components';
+import { validatePackageDefinition } from '../lib/compiler/packages/packageValidator';
 import { useFlowStore } from '../store/userFlowStore';
 
 console.log('=== TEST PHASE 5B: PACKAGE GRAPH LOADING & SUBFLOW INSTANTIATION ===\n');
@@ -125,14 +126,25 @@ assert(caughtErrorT7, 'T7: Threw exception when package does not exist');
 // T8 — Missing implementation graph error handling
 // ─────────────────────────────────────────────────────────────────
 console.log('\n--- T8: Missing Implementation Graph Error Handling ---');
-// Temporarily register a package without a graph
-const mockNoGraphPkg = getComponentPackage('dht11')!;
-const savedImpl = mockNoGraphPkg.implementation;
-(mockNoGraphPkg as any).implementation = { strategy: 'builtin', version: 1 };
+// Register a valid builtin package without an implementation graph
+registerComponent({
+  id: 'temp_no_graph_pkg',
+  version: '1.0.0',
+  metadata: {
+    id: 'temp_no_graph_pkg',
+    name: 'Temp No Graph Pkg',
+    category: 'sensor',
+  },
+  pins: [],
+  outputs: [],
+  properties: [],
+  dependencies: {},
+  implementation: { strategy: 'builtin', version: 1 },
+});
 
 let caughtErrorT8 = false;
 try {
-  instantiatePackageGraph({ packageId: 'dht11' });
+  instantiatePackageGraph({ packageId: 'temp_no_graph_pkg' });
 } catch (err: any) {
   caughtErrorT8 = true;
   assert(
@@ -141,56 +153,83 @@ try {
   );
 }
 assert(caughtErrorT8, 'T8: Threw exception when package has no implementation graph');
-// Restore
-(mockNoGraphPkg as any).implementation = savedImpl;
 
 // ─────────────────────────────────────────────────────────────────
-// T9 — Invalid entry error handling
+// T9 — Invalid entry error handling (enforced at registry boundary & immutable proxy)
 // ─────────────────────────────────────────────────────────────────
 console.log('\n--- T9: Invalid Entry Node Reference Error Handling ---');
 const regPkgT9 = (componentsRegistry as any)['ultrasonic_hcsr04'];
-const savedGraphT9 = regPkgT9.implementation.graph;
 regPkgT9.implementation.graph = {
-  ...savedGraphT9,
+  ...regPkgT9.implementation.graph,
   entry: 'nonexistent_entry_node',
 };
+assert(
+  getComponentPackage('ultrasonic_hcsr04')!.implementation.graph!.entry === 'trig_low_1',
+  'T9: Registry Proxy keeps ultrasonic_hcsr04 immutable against direct mutation'
+);
 
 let caughtErrorT9 = false;
 try {
-  instantiatePackageGraph({ packageId: 'ultrasonic_hcsr04' });
+  registerComponent({
+    id: 'invalid_entry_test_pkg',
+    version: '1.0.0',
+    metadata: { id: 'invalid_entry_test_pkg', name: 'Invalid Entry Test', category: 'sensor' },
+    pins: [],
+    outputs: [],
+    properties: [],
+    dependencies: {},
+    implementation: {
+      strategy: 'graph',
+      version: 1,
+      entry: 'nonexistent_entry_node',
+      exit: 'valid_exit',
+      graph: {
+        entry: 'nonexistent_entry_node',
+        exit: 'valid_exit',
+        nodes: [{ id: 'valid_exit', type: 'baseNode', data: { nodeType: 'delay' }, position: { x: 0, y: 0 } }],
+        edges: [],
+      },
+    },
+  });
 } catch (err: any) {
   caughtErrorT9 = true;
   assert(
-    err.message.includes('entry references a nonexistent node'),
+    err.message.includes('SUBFLOW_ENTRY_NOT_FOUND') || err.message.includes('nonexistent_entry_node'),
     `T9: Produced expected error message: "${err.message}"`
   );
 }
-assert(caughtErrorT9, 'T9: Threw exception when entry node does not exist');
-regPkgT9.implementation.graph = savedGraphT9;
+assert(caughtErrorT9, 'T9: Rejected package registration when entry node does not exist');
 
 // ─────────────────────────────────────────────────────────────────
-// T10 — Invalid exit error handling
+// T10 — Invalid exit error handling (enforced at registry boundary)
 // ─────────────────────────────────────────────────────────────────
 console.log('\n--- T10: Invalid Exit Node Reference Error Handling ---');
-const regPkgT10 = (componentsRegistry as any)['ultrasonic_hcsr04'];
-const savedGraphT10 = regPkgT10.implementation.graph;
-regPkgT10.implementation.graph = {
-  ...savedGraphT10,
-  exit: 'nonexistent_exit_node',
-};
-
-let caughtErrorT10 = false;
-try {
-  instantiatePackageGraph({ packageId: 'ultrasonic_hcsr04' });
-} catch (err: any) {
-  caughtErrorT10 = true;
-  assert(
-    err.message.includes('exit references a nonexistent node'),
-    `T10: Produced expected error message: "${err.message}"`
-  );
-}
-assert(caughtErrorT10, 'T10: Threw exception when exit node does not exist');
-regPkgT10.implementation.graph = savedGraphT10;
+const exitValRes = validatePackageDefinition({
+  id: 'invalid_exit_test_pkg',
+  version: '1.0.0',
+  metadata: { id: 'invalid_exit_test_pkg', name: 'Invalid Exit Test', category: 'sensor' },
+  pins: [],
+  outputs: [],
+  properties: [],
+  dependencies: {},
+  implementation: {
+    strategy: 'graph',
+    version: 1,
+    entry: 'valid_entry',
+    exit: 'nonexistent_exit_node',
+    graph: {
+      entry: 'valid_entry',
+      exit: 'nonexistent_exit_node',
+      nodes: [{ id: 'valid_entry', type: 'baseNode', data: { nodeType: 'delay' }, position: { x: 0, y: 0 } }],
+      edges: [],
+    },
+  },
+});
+assert(!exitValRes.valid, 'T10: Validation flags invalid exit node reference');
+assert(
+  exitValRes.diagnostics.some(d => d.code === 'SUBFLOW_EXIT_NOT_FOUND'),
+  'T10: Produced expected diagnostic code SUBFLOW_EXIT_NOT_FOUND'
+);
 
 // ─────────────────────────────────────────────────────────────────
 // T11 — Repeated instantiation reference isolation
