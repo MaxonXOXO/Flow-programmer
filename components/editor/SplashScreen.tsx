@@ -9,11 +9,18 @@ import {
 } from 'lucide-react'
 
 import { importProject, extractStoreState } from '@/lib/project/projectManager'
+import { getBoard } from '@/lib/registry/boards'
+import { getDefaultTargetForBoard } from '@/lib/project/hardwareValidator'
 import { useSettingsStore } from '@/store/useSettingsStore'
 import PreferencesModal from '@/components/settings/PreferencesModal'
 import GradientText from '@/components/ui/GradientText'
 
-interface SavedProject { name: string; platform: string; createdAt: number }
+interface SavedProject {
+  name: string
+  platform: string
+  hardware?: { boardId: string; targetId: string }
+  createdAt: number
+}
 
 type ViewMode = 'welcome' | 'newProject'
 
@@ -22,7 +29,7 @@ export default function SplashScreen() {
   const { loadProjectState } = useFlowStore()
   const [projectName, setProjectName] = useState('')
   const [projectDescription, setProjectDescription] = useState('')
-  const [platform, setPlatform] = useState('arduino-uno')
+  const [platform, setPlatform] = useState<string>(() => useSettingsStore.getState().settings.compiler?.defaultBoard || '')
   const [recentProjects, setRecentProjects] = useState<SavedProject[]>([])
   const [currentView, setCurrentView] = useState<ViewMode>('welcome')
   const [asciiText, setAsciiText] = useState<string>('')
@@ -59,8 +66,22 @@ export default function SplashScreen() {
   const saveProject = (nameToUse?: string, platformToUse?: string) => {
     const name = (nameToUse || projectName).trim()
     const selectedPlatform = platformToUse || platform
-    if (!name) return
-    const project = { name, platform: selectedPlatform, createdAt: Date.now() }
+    if (!name || !selectedPlatform) return
+    const boardDef = getBoard(selectedPlatform)
+    if (!boardDef) {
+      alert(`Unrecognized hardware board "${selectedPlatform}". Please select a valid target board.`)
+      return
+    }
+    const targetId = getDefaultTargetForBoard(boardDef.id)
+    const project = {
+      name,
+      platform: boardDef.id,
+      hardware: {
+        boardId: boardDef.id,
+        targetId,
+      },
+      createdAt: Date.now(),
+    }
     const history = [project, ...recentProjects.filter(item => item.name !== name)].slice(0, 6)
     localStorage.setItem('fp_project', JSON.stringify(project))
     localStorage.setItem('fp_project_history', JSON.stringify(history))
@@ -77,9 +98,18 @@ export default function SplashScreen() {
       const content = loadEvent.target?.result as string
       const result = importProject(content)
       if (result.success && result.project) {
-        loadProjectState(extractStoreState(result.project))
-        const boardId = result.project.hardware?.boardId || result.project.board?.id || 'arduino_uno'
-        localStorage.setItem('fp_project', JSON.stringify({ name: result.project.metadata.name, platform: boardId }))
+        const storeState = extractStoreState(result.project)
+        loadProjectState(storeState)
+        const boardId = storeState.project.hardware.boardId
+        const targetId = storeState.project.hardware.targetId
+        localStorage.setItem(
+          'fp_project',
+          JSON.stringify({
+            name: result.project.metadata.name,
+            platform: boardId,
+            hardware: { boardId, targetId },
+          })
+        )
         router.push('/editor')
       } else {
         alert(`Failed to load project file:\n\n${(result.errors || ['Invalid project file.']).join('\n')}`)
@@ -95,9 +125,9 @@ export default function SplashScreen() {
   }
 
   const boards = [
-    { id: 'arduino-uno', name: 'Arduino Uno', info: 'ATmega328P · 16 MHz', available: true, image: '/mcu/arduino_uno.png' },
-    { id: 'esp32', name: 'ESP32', info: 'Xtensa LX6 · Wi-Fi · BLE · Dual core', available: false, image: '/mcu/esp32.png' },
-    { id: 'esp8266', name: 'NodeMCU', info: 'ESP8266 · Wi-Fi · 17 GPIO', available: false, image: '/mcu/esp8266.png' },
+    { id: 'arduino_uno', name: 'Arduino Uno', info: 'ATmega328P · 16 MHz', available: true, image: '/mcu/arduino_uno.png' },
+    { id: 'esp32', name: 'ESP32', info: 'Xtensa LX6 · Wi-Fi · BLE · Dual core', available: true, image: '/mcu/esp32.png' },
+    { id: 'nodemcu_v2', name: 'NodeMCU (ESP8266)', info: 'ESP8266 · Wi-Fi · 80 MHz', available: true, image: '/mcu/esp8266.png' },
   ]
 
   const openNewProject = () => {

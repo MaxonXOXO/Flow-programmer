@@ -3,9 +3,9 @@
 import React, { useMemo } from 'react'
 import { Handle, Position, NodeProps } from '@xyflow/react'
 import { useFlowStore } from '@/store/userFlowStore'
-import { getBoardDefinition, getMCU, pinSupports, CanonicalBoardDefinition, BoardPinDefinition } from '@/lib/registry/boards'
+import { getBoard, getMCU, pinSupports, CanonicalBoardDefinition, BoardPinDefinition } from '@/lib/registry/boards'
 import ArduinoIcon from '@/components/Customkit/ArduinoIcon'
-import { Cpu, Zap, Activity } from 'lucide-react'
+import { Cpu, Zap, Activity, AlertTriangle } from 'lucide-react'
 
 // Helper to determine pin theme colors
 function getPinVisuals(boardId: string, pinId: string, pinDef?: BoardPinDefinition) {
@@ -100,22 +100,30 @@ function getPinVisuals(boardId: string, pinId: string, pinDef?: BoardPinDefiniti
 export default function BoardNode({ id, data, selected }: NodeProps) {
   const project = useFlowStore((s) => s.project)
 
-  // 1. Authoritative Board Resolution from Node Data or Project Hardware Config
+  // 1. Authoritative Board Resolution from Project Hardware Contract or Node Data (no silent fallback)
   const boardId = useMemo(() => {
-    const rawId = (data?.boardId as string) || (data?.platform as string) || project?.hardware?.boardId || project?.platform || 'arduino_uno'
-    return rawId
+    return (
+      project?.hardware?.boardId ||
+      (data?.boardId as string) ||
+      (data?.platform as string) ||
+      project?.platform ||
+      ''
+    )
   }, [data, project])
 
-  const board: CanonicalBoardDefinition = useMemo(() => {
-    return getBoardDefinition(boardId) || getBoardDefinition('arduino_uno')!
+  const board: CanonicalBoardDefinition | undefined = useMemo(() => {
+    return boardId ? getBoard(boardId) : undefined
   }, [boardId])
 
   const mcu = useMemo(() => {
-    return getMCU(board.mcuId)
+    return board ? getMCU(board.mcuId) : undefined
   }, [board])
 
   // 2. Compute Layout Groups (Left / Right)
   const { leftGroups, rightGroups } = useMemo(() => {
+    if (!board) {
+      return { leftGroups: [], rightGroups: [] }
+    }
     if (board.defaultLayout?.pinGroups && board.defaultLayout.pinGroups.length > 0) {
       const left: Array<{ name: string; pinIds: string[] }> = []
       const right: Array<{ name: string; pinIds: string[] }> = []
@@ -154,6 +162,35 @@ export default function BoardNode({ id, data, selected }: NodeProps) {
       rightGroups: [{ name: 'Analog / Power', pinIds: rightPins }],
     }
   }, [board])
+
+  if (!board) {
+    return (
+      <div
+        style={{
+          background: 'rgba(30, 12, 16, 0.94)',
+          border: `1.5px solid ${selected ? '#f43f5e' : 'rgba(244, 63, 94, 0.45)'}`,
+          borderRadius: 10,
+          width: 280,
+          padding: 16,
+          fontFamily: 'var(--font-mono)',
+          color: '#fecdd3',
+          boxShadow: '0 8px 32px rgba(0,0,0,0.65)',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+          <AlertTriangle className="w-4 h-4 text-[#f43f5e]" />
+          <span style={{ fontSize: 12, fontWeight: 700, color: '#fff' }}>
+            Hardware Contract Error
+          </span>
+        </div>
+        <div style={{ fontSize: 11, lineHeight: 1.5, color: '#fda4af' }}>
+          {boardId
+            ? `Unrecognized board "${boardId}". Select a registered board in project hardware settings.`
+            : 'No target board configured in project.hardware.boardId.'}
+        </div>
+      </div>
+    )
+  }
 
   const cardWidth = board.defaultLayout?.width || 310
   const isArduino = board.id.toLowerCase().includes('arduino')

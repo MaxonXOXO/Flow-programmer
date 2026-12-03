@@ -11,6 +11,9 @@ import { getComponentPackage } from '../lib/registry/components'
 import { instantiatePackageGraph } from '../lib/packages/packageGraphInstantiator'
 import { usePanelStore } from './usePanelStore'
 import { ProjectHardwareConfig } from '../lib/project/types'
+import { getBoard } from '../lib/registry/boards'
+import { getDefaultTargetForBoard } from '../lib/project/hardwareValidator'
+import { ensureCanonicalNodeIdentity, isBoardSchemaNode } from './nodeIdentity'
 
 export interface ProjectConfig {
   name: string
@@ -241,15 +244,7 @@ const DEFAULT_DOCUMENTS: WorkspaceDocument[] = [
 export const useFlowStore = create<FlowStore>((set, get) => ({
   documents: DEFAULT_DOCUMENTS,
   activeDocumentId: 'schema',
-  schemaNodes: [
-    {
-      id: 'arduino-uno',
-      type: 'unoNode',
-      position: { x: 300, y: 80 },
-      data: { label: 'Arduino Uno' },
-      draggable: true,
-    }
-  ],
+  schemaNodes: [],
   schemaEdges: [],
   flowNodes: [],
   flowEdges: [],
@@ -727,7 +722,12 @@ export const useFlowStore = create<FlowStore>((set, get) => ({
   setSchemaEdges: (schemaEdges) => set({ schemaEdges }),
   addSchemaNode: (node) => {
     get().pushHistory();
-    set((s) => ({ schemaNodes: [...s.schemaNodes, node] }));
+    set((s) => {
+      const normalizedNode = isBoardSchemaNode(node)
+        ? node
+        : ensureCanonicalNodeIdentity(node, s.schemaNodes)
+      return { schemaNodes: [...s.schemaNodes, normalizedNode] }
+    });
   },
   deleteSchemaNode: (id) => {
     get().pushHistory();
@@ -741,7 +741,10 @@ export const useFlowStore = create<FlowStore>((set, get) => ({
   setFlowEdges: (flowEdges) => set({ flowEdges }),
   addFlowNode: (node) => {
     get().pushHistory();
-    set((s) => ({ flowNodes: [...s.flowNodes, node] }));
+    set((s) => {
+      const normalizedNode = ensureCanonicalNodeIdentity(node, s.flowNodes)
+      return { flowNodes: [...s.flowNodes, normalizedNode] }
+    });
   },
   deleteFlowNode: (id) => {
     get().pushHistory();
@@ -1017,10 +1020,11 @@ export const useFlowStore = create<FlowStore>((set, get) => ({
     if (activeDoc?.type === 'subflow') {
       const subInstance = s.subflowInstances[activeDoc.id]
       if (subInstance && subInstance.unlocked) {
+        const normalizedNode = ensureCanonicalNodeIdentity(node, subInstance.nodes)
         return {
           subflowInstances: {
             ...s.subflowInstances,
-            [activeDoc.id]: { ...subInstance, nodes: [...subInstance.nodes, node], dirty: true }
+            [activeDoc.id]: { ...subInstance, nodes: [...subInstance.nodes, normalizedNode], dirty: true }
           },
           documents: s.documents.map(d => d.id === activeDoc.id ? { ...d, dirty: true } : d)
         }
@@ -1029,7 +1033,8 @@ export const useFlowStore = create<FlowStore>((set, get) => ({
     }
     if (s.activePackageId && s.componentPackages[s.activePackageId]) {
       const activePkg = s.componentPackages[s.activePackageId]
-      const updatedPkg = { ...activePkg, nodes: [...activePkg.nodes, node] }
+      const normalizedNode = ensureCanonicalNodeIdentity(node, activePkg.nodes)
+      const updatedPkg = { ...activePkg, nodes: [...activePkg.nodes, normalizedNode] }
       updatedPkg.validationErrors = validatePackage(updatedPkg)
       return {
         componentPackages: {
@@ -1041,14 +1046,16 @@ export const useFlowStore = create<FlowStore>((set, get) => ({
     const currentId = getCurrentSubFlowId(s.subFlowStack)
     if (currentId) {
       const sf = s.subFlows[currentId] || { nodes: [], edges: [] }
+      const normalizedNode = ensureCanonicalNodeIdentity(node, sf.nodes)
       return {
         subFlows: {
           ...s.subFlows,
-          [currentId]: { ...sf, nodes: [...sf.nodes, node] },
+          [currentId]: { ...sf, nodes: [...sf.nodes, normalizedNode] },
         }
       }
     }
-    return { flowNodes: [...s.flowNodes, node] }
+    const normalizedNode = ensureCanonicalNodeIdentity(node, s.flowNodes)
+    return { flowNodes: [...s.flowNodes, normalizedNode] }
   }),
 
   deleteActiveFlowNode: (id) => set((s) => {
@@ -1371,21 +1378,124 @@ export const useFlowStore = create<FlowStore>((set, get) => ({
   resetSim: () => set((s) => ({
     simState: { ...s.simState, running: false, step: 0, variables: {}, currentNodeId: null }
   })),
-  setProject: (project) => set({ project }),
+  setProject: (rawProject) => set((s) => {
+    if (!rawProject) return { project: null }
+    const rawAny = rawProject as unknown as Record<string, any>
+    const rawBoardId =
+      rawAny.hardware?.boardId ||
+      rawAny.platform ||
+      (typeof rawAny.board === 'string' ? rawAny.board : rawAny.board?.id) ||
+      s.project?.hardware?.boardId ||
+      s.project?.platform ||
+      ''
+    const boardDef = rawBoardId ? getBoard(rawBoardId) : undefined
+    const resolvedBoardId = boardDef?.id || rawBoardId
+    let resolvedTargetId: string | undefined =
+      rawAny.hardware?.targetId || s.project?.hardware?.targetId
+    if (!resolvedTargetId && boardDef) {
+      try {
+        resolvedTargetId = getDefaultTargetForBoard(boardDef.id)
+      } catch {
+        resolvedTargetId = undefined
+      }
+    }
+
+    const normalizedProject: ProjectConfig = {
+      name: rawProject.name || s.project?.name || 'Untitled Project',
+      platform: resolvedBoardId,
+      ...(resolvedBoardId && resolvedTargetId
+        ? {
+            hardware: {
+              boardId: resolvedBoardId,
+              targetId: resolvedTargetId,
+              ...(rawAny.hardware?.customOptions ? { customOptions: rawAny.hardware.customOptions } : {}),
+            },
+          }
+        : rawAny.hardware
+          ? { hardware: rawAny.hardware }
+          : {}),
+      createdAt: rawProject.createdAt || s.project?.createdAt || Date.now(),
+    }
+
+    let nextSchemaNodes = s.schemaNodes
+    const hasBoardNode = s.schemaNodes.some(isBoardSchemaNode)
+    if (!hasBoardNode && boardDef && resolvedTargetId) {
+      nextSchemaNodes = [
+        {
+          id: 'board',
+          type: 'boardNode',
+          position: { x: 300, y: 80 },
+          data: {
+            label: boardDef.name,
+            boardId: boardDef.id,
+            targetId: resolvedTargetId,
+          },
+          draggable: true,
+        },
+        ...s.schemaNodes,
+      ]
+    } else if (hasBoardNode && boardDef && resolvedTargetId) {
+      nextSchemaNodes = s.schemaNodes.map(n =>
+        isBoardSchemaNode(n)
+          ? {
+              ...n,
+              data: {
+                ...(n.data || {}),
+                boardId: (n.data as any)?.boardId || boardDef.id,
+                targetId: (n.data as any)?.targetId || resolvedTargetId,
+              },
+            }
+          : n
+      )
+    }
+
+    return {
+      project: normalizedProject,
+      schemaNodes: nextSchemaNodes,
+    }
+  }),
   setProjectHardware: (hw) => set((s) => {
     if (!s.project) return s
-    const boardId = hw.boardId || s.project.hardware?.boardId || s.project.platform || 'arduino_uno'
-    const targetId = hw.targetId || s.project.hardware?.targetId || 'arduino_uno'
+    const requestedBoardId = hw.boardId || s.project.hardware?.boardId || s.project.platform
+    if (!requestedBoardId) return s
+    const boardDef = getBoard(requestedBoardId)
+    const resolvedBoardId = boardDef ? boardDef.id : requestedBoardId
+    let targetId = hw.targetId || s.project.hardware?.targetId
+    if (!targetId && boardDef) {
+      try {
+        targetId = getDefaultTargetForBoard(resolvedBoardId)
+      } catch {
+        targetId = undefined
+      }
+    }
+    if (!targetId) return s
+
+    const nextSchemaNodes = s.schemaNodes.map(n =>
+      isBoardSchemaNode(n)
+        ? {
+            ...n,
+            type: 'boardNode',
+            data: {
+              ...(n.data || {}),
+              label: boardDef?.name || resolvedBoardId,
+              boardId: resolvedBoardId,
+              targetId,
+            },
+          }
+        : n
+    )
+
     return {
       project: {
         ...s.project,
-        platform: boardId,
+        platform: resolvedBoardId,
         hardware: {
-          boardId,
+          boardId: resolvedBoardId,
           targetId,
           ...((hw as any).customOptions ? { customOptions: (hw as any).customOptions } : {}),
         }
-      }
+      },
+      schemaNodes: nextSchemaNodes,
     }
   }),
   setActiveCanvas: (canvas) => set({ activeCanvas: canvas }),
@@ -1492,7 +1602,7 @@ export const useFlowStore = create<FlowStore>((set, get) => ({
 
     const timestamp = Date.now();
     const newNodeId = `node_${timestamp}`;
-    const pastedNode: Node = {
+    const rawPastedNode: Node = {
       ...JSON.parse(JSON.stringify(s.clipboardNode)),
       id: newNodeId,
       position: {
@@ -1501,6 +1611,12 @@ export const useFlowStore = create<FlowStore>((set, get) => ({
       },
       selected: true
     };
+    const existingCollection = s.activeCanvas === 'flow' ? s.getActiveFlowNodes() : s.schemaNodes;
+    const pastedNode = ensureCanonicalNodeIdentity(
+      rawPastedNode,
+      existingCollection,
+      { forceNewInstanceName: true }
+    );
 
     if (s.activeCanvas === 'flow') {
       get().addActiveFlowNode(pastedNode);

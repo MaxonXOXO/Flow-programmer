@@ -6,12 +6,8 @@ import BoardNode from './BoardNode'
 
 /**
  * Backward-compatibility wrapper for legacy 'unoNode' schema nodes.
- * Automatically delegates rendering to data-driven BoardNode.
+ * Delegates rendering to data-driven BoardNode without injecting silent board fallbacks.
  */
 export default function UnoNode(props: NodeProps) {
-  const mergedData = {
-    ...props.data,
-    boardId: (props.data as any)?.boardId || 'arduino_uno',
-  }
-  return <BoardNode {...props} data={mergedData} />
+  return <BoardNode {...props} />
 }

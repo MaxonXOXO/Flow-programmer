@@ -4,6 +4,8 @@ import { useState } from 'react'
 import { useFlowStore } from '@/store/userFlowStore'
 import ArduinoIcon from '@/components/Customkit/ArduinoIcon'
 import { getComponentPackageIcon } from '@/lib/registry/components/componentIcon'
+import { getBoard } from '@/lib/registry/boards'
+import { isBoardSchemaNode } from '@/store/nodeIdentity'
 import { 
   ChevronDown, 
   ChevronRight, 
@@ -91,7 +93,18 @@ export default function ProjectExplorer() {
   })
 
   // Connected hardware components (exclude board node)
-  const hardwareComponents = schemaNodes.filter(n => n.type !== 'unoNode' && n.type !== 'boardNode' && n.id !== 'arduino-uno' && n.id !== 'board')
+  const boardNode = schemaNodes.find(isBoardSchemaNode)
+  const hardwareComponents = schemaNodes.filter(n => !isBoardSchemaNode(n))
+  const activeBoardId =
+    project?.hardware?.boardId ||
+    project?.platform ||
+    ((boardNode?.data as any)?.boardId as string | undefined) ||
+    ''
+  const activeBoardDef = activeBoardId ? getBoard(activeBoardId) : undefined
+  const activeBoardTitle =
+    activeBoardDef?.name ||
+    ((boardNode?.data as any)?.label as string | undefined) ||
+    (activeBoardId || 'Unconfigured Board')
 
   // Loaded component packages
   const packageList = Object.values(componentPackages)
@@ -137,18 +150,18 @@ export default function ProjectExplorer() {
             <div>
               <TreeFolderHeader
                 title="Hardware"
-                icon={(!project?.platform || project.platform.toLowerCase().includes('arduino')) ? <ArduinoIcon size={15} color="#00c4b4" /> : <Cpu className="w-4 h-4 text-[#60a5fa]" />}
+                icon={activeBoardId.toLowerCase().includes('arduino') ? <ArduinoIcon size={15} color="#00c4b4" /> : <Cpu className="w-4 h-4 text-[#60a5fa]" />}
                 expanded={sections.hardware}
                 onToggle={() => toggleSection('hardware')}
                 depth={1}
               />
               {sections.hardware && (
                 <div style={{ marginLeft: 12, paddingLeft: 6, paddingTop: 4, paddingBottom: 4, borderLeft: '1px solid rgba(255, 255, 255, 0.08)', display: 'flex', flexDirection: 'column', gap: 2 }}>
-                  {/* Arduino Uno Board Node */}
+                  {/* Target Board Node */}
                   <TreeItem
-                    title="Arduino Uno"
-                    icon={<ArduinoIcon size={14} color="#00c4b4" />}
-                    isActive={activeDocumentId === 'schema' && (selectedNodeId === 'arduino-uno' || selectedNodeId === 'board')}
+                    title={activeBoardTitle}
+                    icon={activeBoardId.toLowerCase().includes('arduino') ? <ArduinoIcon size={14} color="#00c4b4" /> : <Cpu className="w-4 h-4 text-[#60a5fa]" />}
+                    isActive={activeDocumentId === 'schema' && Boolean(boardNode && selectedNodeId === boardNode.id)}
                     onClick={() => {
                       openDocument({
                         id: 'schema',
@@ -156,7 +169,9 @@ export default function ProjectExplorer() {
                         type: 'schema',
                         closable: false,
                       })
-                      setSelectedNode('arduino-uno')
+                      if (boardNode) {
+                        setSelectedNode(boardNode.id)
+                      }
                     }}
                   />
 

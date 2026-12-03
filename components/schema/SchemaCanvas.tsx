@@ -16,6 +16,7 @@ import {
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { useFlowStore } from '@/store/userFlowStore'
+import { isBoardSchemaNode, generateDeterministicInstanceName } from '@/store/nodeIdentity'
 import { resolveCanonicalPackageId, instantiatePackageGraph } from '@/lib/packages/packageGraphInstantiator'
 import UnoNode from './UnoNode'
 import BoardNode from './BoardNode'
@@ -160,6 +161,15 @@ function SchemaCanvasInner() {
 
     // Map screen drop client pixels to local Flow canvas coordinates
     const position = screenToFlowPosition({ x: e.clientX, y: e.clientY })
+    const canonicalPackageId =
+      nodeConfig.packageId ||
+      nodeConfig.definition?.id ||
+      nodeConfig.id ||
+      resolveCanonicalPackageId({ data: nodeConfig })
+    const existingNodes = [...schemaNodes, ...useFlowStore.getState().flowNodes]
+    const instanceName = canonicalPackageId
+      ? generateDeterministicInstanceName(canonicalPackageId, existingNodes)
+      : undefined
 
     addSchemaNode({
       id: `comp-${Date.now()}`,
@@ -167,13 +177,15 @@ function SchemaCanvasInner() {
       position,
       data: {
         label: nodeConfig.label,
+        ...(canonicalPackageId ? { packageId: canonicalPackageId } : {}),
+        ...(instanceName ? { instanceName } : {}),
         componentType: nodeConfig.componentType,
         pins: nodeConfig.pins,
         icon: nodeConfig.icon,
         definition: nodeConfig.definition,
       },
     })
-  }, [screenToFlowPosition, addSchemaNode, pushHistory])
+  }, [screenToFlowPosition, addSchemaNode, pushHistory, schemaNodes])
 
   const onDragOver = useCallback((e: React.DragEvent) => {
     e.preventDefault()
@@ -192,7 +204,7 @@ function SchemaCanvasInner() {
 
   const isBoardNode = useCallback((nodeId: string) => {
     const n = schemaNodes.find(item => item.id === nodeId)
-    return nodeId === 'arduino-uno' || nodeId === 'board' || n?.type === 'boardNode' || n?.type === 'unoNode'
+    return isBoardSchemaNode(n) || nodeId === 'arduino-uno' || nodeId === 'board'
   }, [schemaNodes])
 
   // Global dynamic handle synchronization during drag
@@ -256,10 +268,21 @@ function SchemaCanvasInner() {
     if (original && !isBoardNode(original.id)) {
       pushHistory()
       const newId = `comp-${Date.now()}`
+      const origData = (original.data || {}) as Record<string, any>
+      const canonicalPackageId = origData.packageId || resolveCanonicalPackageId(original)
+      const existingNodes = [...schemaNodes, ...useFlowStore.getState().flowNodes]
+      const instanceName = canonicalPackageId
+        ? generateDeterministicInstanceName(canonicalPackageId, existingNodes)
+        : undefined
       const copy = {
         ...original,
         id: newId,
         position: { x: original.position.x + 45, y: original.position.y + 45 },
+        data: {
+          ...origData,
+          ...(canonicalPackageId ? { packageId: canonicalPackageId } : {}),
+          ...(instanceName ? { instanceName } : {}),
+        },
         selected: false,
       }
       addSchemaNode(copy)

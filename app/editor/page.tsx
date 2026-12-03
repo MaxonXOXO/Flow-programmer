@@ -268,7 +268,7 @@ export default function EditorPage() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
           {/* Target Board */}
           <div
-            title={`Target Architecture: ${project?.hardware?.targetId || project?.platform || 'Arduino Uno (ATmega328P)'}`}
+            title={`Target Architecture: ${project?.hardware?.targetId || project?.hardware?.boardId || project?.platform || 'No Target Configured'}`}
             style={{
               display: 'flex',
               alignItems: 'center',
@@ -283,7 +283,7 @@ export default function EditorPage() {
           >
             <Cpu className="w-3 h-3 text-[#00c4b4]" />
             <span style={{ color: '#e2e8f0', fontWeight: 500 }}>
-              {project?.hardware?.targetId || (project?.platform ? project.platform.toUpperCase() : 'Arduino Uno (ATmega328P)')}
+              {project?.hardware?.targetId || project?.hardware?.boardId || (project?.platform ? project.platform.toUpperCase() : 'No Target')}
             </span>
           </div>
 

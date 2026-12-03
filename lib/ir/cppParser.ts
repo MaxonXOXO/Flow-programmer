@@ -1,19 +1,40 @@
-import {
-  Program,
-  Statement,
-  Expression,
-  BlockStatement,
-  VariableDeclaration,
-  AssignmentStatement,
-  IfStatement,
-  ForLoop,
-  WhileLoop,
-  ReturnStatement,
-  ExpressionStatement,
-  FunctionDeclaration,
-  Parameter
-} from './ast';
-import { parseExpressionString } from './compiler';
+import type {
+  ProgramNode,
+  StatementNode,
+  ExpressionNode,
+  BlockStatementNode,
+  VariableDeclarationNode,
+  AssignmentNode,
+  IfStatementNode,
+  ForLoopNode,
+  ReturnStatementNode,
+  ExpressionStatementNode,
+  FunctionDeclarationNode,
+  Parameter,
+  LiteralExpressionNode,
+} from '../compiler/ast/ast';
+import { parseExpressionString } from '../compiler/parser/expressionParser';
+
+export interface ReverseWhileLoopNode {
+  kind: 'WhileLoop';
+  nodeId?: string;
+  condition: ExpressionNode;
+  body: ReverseBlockStatementNode;
+}
+
+export type ReverseStatementNode = StatementNode | ReverseWhileLoopNode;
+
+export interface ReverseBlockStatementNode {
+  kind: 'BlockStatement';
+  nodeId?: string;
+  body: ReverseStatementNode[];
+}
+
+export interface ReverseProgramNode {
+  kind: 'Program';
+  nodeId?: string;
+  body: Array<ReverseStatementNode | FunctionDeclarationNode>;
+}
 
 export interface Token {
   type: 'KEYWORD' | 'IDENTIFIER' | 'NUMBER' | 'STRING' | 'OPERATOR' | 'PUNCTUATION' | 'EOF';
@@ -148,8 +169,8 @@ export class CPPParser {
     this.tokens = tokens;
   }
 
-  public parse(): Program {
-    const body: Statement[] = [];
+  public parse(): ReverseProgramNode {
+    const body: Array<ReverseStatementNode | FunctionDeclarationNode> = [];
 
     while (!this.isAtEnd()) {
       const tok = this.peek();
@@ -189,22 +210,22 @@ export class CPPParser {
         this.consume('PUNCTUATION', 'Expected )');
 
         const block = this.parseBlock();
-        const funcDecl: FunctionDeclaration = {
-          type: 'FunctionDeclaration',
+        const funcDecl: FunctionDeclarationNode = {
+          kind: 'FunctionDeclaration',
           name: nameTok.value,
           returnType: retType,
           params,
-          body: block
+          body: block as unknown as BlockStatementNode
         };
 
         // Represent function declarations stringified in main AST for generator reference
         body.push({
-          type: 'ExpressionStatement',
+          kind: 'ExpressionStatement',
           expression: {
-            type: 'LiteralExpression',
+            kind: 'Literal',
             value: JSON.stringify(funcDecl),
             valueType: 'string'
-          } as any
+          } as LiteralExpressionNode
         });
       } else {
         // Fallback statements not inside function wraps
@@ -213,12 +234,12 @@ export class CPPParser {
     }
 
     return {
-      type: 'Program',
+      kind: 'Program',
       body
     };
   }
 
-  private parseStatement(): Statement {
+  private parseStatement(): ReverseStatementNode {
     const tok = this.peek();
 
     if (tok.type === 'KEYWORD') {
@@ -229,18 +250,18 @@ export class CPPParser {
         this.consume('PUNCTUATION', 'Expected )');
 
         const consequent = this.parseStatementAsBlock();
-        let alternate: BlockStatement | undefined = undefined;
+        let alternate: ReverseBlockStatementNode | undefined = undefined;
 
         if (this.match('else')) {
           alternate = this.parseStatementAsBlock();
         }
 
         return {
-          type: 'IfStatement',
+          kind: 'IfStatement',
           condition: cond,
-          consequent,
-          alternate
-        };
+          consequent: consequent as unknown as BlockStatementNode,
+          ...(alternate ? { alternate: alternate as unknown as BlockStatementNode } : {})
+        } as IfStatementNode;
       }
 
       if (tok.value === 'for') {
@@ -261,12 +282,12 @@ export class CPPParser {
         const body = this.parseStatementAsBlock();
 
         return {
-          type: 'ForLoop',
-          init: init as any,
+          kind: 'ForLoop',
+          init: init as unknown as VariableDeclarationNode | AssignmentNode,
           condition: cond,
-          update: update as any,
-          body
-        };
+          update: update as unknown as ExpressionNode | AssignmentNode,
+          body: body as unknown as BlockStatementNode
+        } as ForLoopNode;
       }
 
       if (tok.value === 'while') {
@@ -277,23 +298,23 @@ export class CPPParser {
         const body = this.parseStatementAsBlock();
 
         return {
-          type: 'WhileLoop',
+          kind: 'WhileLoop',
           condition: cond,
           body
-        };
+        } as ReverseWhileLoopNode;
       }
 
       if (tok.value === 'return') {
         this.advance();
-        let valExpr: Expression | undefined = undefined;
+        let valExpr: ExpressionNode | undefined = undefined;
         if (this.peek().value !== ';') {
           valExpr = this.parseExpression();
         }
         this.consume('PUNCTUATION', 'Expected ;');
         return {
-          type: 'ReturnStatement',
+          kind: 'ReturnStatement',
           value: valExpr
-        };
+        } as ReturnStatementNode;
       }
 
       // Variable Declarations: int x = 5;
@@ -305,11 +326,11 @@ export class CPPParser {
         this.consume('PUNCTUATION', 'Expected ;');
 
         return {
-          type: 'VariableDeclaration',
+          kind: 'VariableDeclaration',
           name,
           varType,
           value: val
-        };
+        } as VariableDeclarationNode;
       }
     }
 
@@ -323,10 +344,10 @@ export class CPPParser {
         const val = this.parseExpression();
         this.consume('PUNCTUATION', 'Expected ;');
         return {
-          type: 'AssignmentStatement',
+          kind: 'Assignment',
           name,
           value: val
-        };
+        } as AssignmentNode;
       }
     }
 
@@ -334,12 +355,12 @@ export class CPPParser {
     const expr = this.parseExpression();
     this.consume('PUNCTUATION', 'Expected ;');
     return {
-      type: 'ExpressionStatement',
+      kind: 'ExpressionStatement',
       expression: expr
-    };
+    } as ExpressionStatementNode;
   }
 
-  private parseStatementWithoutSemicolon(): Statement {
+  private parseStatementWithoutSemicolon(): ReverseStatementNode {
     const tok = this.peek();
     if (tok.type === 'IDENTIFIER') {
       const name = tok.value;
@@ -348,61 +369,70 @@ export class CPPParser {
         this.advance();
         const val = this.parseExpression();
         return {
-          type: 'AssignmentStatement',
+          kind: 'Assignment',
           name,
           value: val
-        };
+        } as AssignmentNode;
       }
       if (this.tokens[this.current + 1]?.value === '+=') {
         this.advance();
         this.advance();
         const val = this.parseExpression();
         return {
-          type: 'AssignmentStatement',
+          kind: 'Assignment',
           name,
           value: {
-            type: 'BinaryExpression',
+            kind: 'BinaryExpression',
             operator: '+',
-            left: { type: 'IdentifierExpression', name },
+            left: { kind: 'Identifier', name },
             right: val
           }
-        };
+        } as AssignmentNode;
       }
     }
     return {
-      type: 'ExpressionStatement',
+      kind: 'ExpressionStatement',
       expression: this.parseExpression()
-    };
+    } as ExpressionStatementNode;
   }
 
-  private parseStatementAsBlock(): BlockStatement {
+  private parseStatementAsBlock(): ReverseBlockStatementNode {
     if (this.peek().value === '{') {
       return this.parseBlock();
     }
     return {
-      type: 'BlockStatement',
+      kind: 'BlockStatement',
       body: [this.parseStatement()]
     };
   }
 
-  private parseBlock(): BlockStatement {
+  private parseBlock(): ReverseBlockStatementNode {
     this.consume('PUNCTUATION', 'Expected {');
-    const body: Statement[] = [];
+    const body: ReverseStatementNode[] = [];
     while (this.peek().value !== '}' && !this.isAtEnd()) {
       body.push(this.parseStatement());
     }
     this.consume('PUNCTUATION', 'Expected }');
     return {
-      type: 'BlockStatement',
+      kind: 'BlockStatement',
       body
     };
   }
 
-  private parseExpression(): Expression {
-    // Basic expression parser mapping helper (delegates to string compiler helper)
+  private parseExpression(): ExpressionNode {
+    // Basic expression parser mapping helper (delegates to canonical expressionParser)
     let exprStr = '';
-    while (this.peek().value !== ';' && this.peek().value !== ')' && this.peek().value !== ',' && !this.isAtEnd()) {
+    let parenDepth = 0;
+    while (!this.isAtEnd()) {
+      const nextVal = this.peek().value;
+      if (nextVal === ';' && parenDepth === 0) break;
+      if (nextVal === ',' && parenDepth === 0) break;
+      if (nextVal === ')' && parenDepth === 0) break;
+
       const tok = this.advance();
+      if (tok.value === '(') parenDepth++;
+      else if (tok.value === ')' && parenDepth > 0) parenDepth--;
+
       if (tok.type === 'STRING') {
         exprStr += `"${tok.value}"`;
       } else {

@@ -15,8 +15,10 @@ import {
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { useFlowStore } from '@/store/userFlowStore'
+import { isBoardSchemaNode, generateDeterministicInstanceName } from '@/store/nodeIdentity'
 import { resolveCanonicalPackageId, instantiatePackageGraph } from '@/lib/packages/packageGraphInstantiator'
 import { getComponentPackage } from '@/lib/registry/components'
+import { pinSupports } from '@/lib/registry/boards'
 import BaseNode from '@/components/nodes/BaseNode'
 import CustomSelect from '@/components/ui/CustomSelect'
 import { Edit2, Copy, Trash2, Sliders, X, Check, Plus, Lock, Unlock } from 'lucide-react'
@@ -38,8 +40,10 @@ interface ConnectionInfo {
   componentId: string
   componentLabel: string
   componentType: string
+  packageId?: string
+  instanceName?: string
   pin: string
-  arduinoPin: string
+  boardPin: string
 }
 
 function parseConnections(nodes: any[], edges: any[]): ConnectionInfo[] {
@@ -50,20 +54,25 @@ function parseConnections(nodes: any[], edges: any[]): ConnectionInfo[] {
     const targetNode = nodes.find(n => n.id === edge.target)
     if (!sourceNode || !targetNode) return
 
-    const isSourceUno = sourceNode.id === 'arduino-uno'
-    const unoPin = isSourceUno ? edge.sourceHandle : edge.targetHandle
-    const compNode = isSourceUno ? targetNode : sourceNode
-    const compPin = isSourceUno ? edge.targetHandle : edge.sourceHandle
+    const sourceIsBoard = isBoardSchemaNode(sourceNode)
+    const targetIsBoard = isBoardSchemaNode(targetNode)
+    if (!sourceIsBoard && !targetIsBoard) return
 
-    if (!unoPin || !compNode || !compPin) return
+    const boardPin = sourceIsBoard ? edge.sourceHandle : edge.targetHandle
+    const compNode = sourceIsBoard ? targetNode : sourceNode
+    const compPin = sourceIsBoard ? edge.targetHandle : edge.sourceHandle
+
+    if (!boardPin || !compNode || !compPin) return
     const data = compNode.data as any
 
     connections.push({
       componentId: compNode.id,
       componentLabel: data.label,
-      componentType: data.componentType,
+      componentType: data.componentType || data.definition?.category || '',
+      packageId: resolveCanonicalPackageId(compNode),
+      instanceName: data.instanceName,
       pin: compPin,
-      arduinoPin: unoPin,
+      boardPin,
     })
   })
 
@@ -73,6 +82,30 @@ function parseConnections(nodes: any[], edges: any[]): ConnectionInfo[] {
 const pinToNumber = (pin: string): string => {
   if (pin.startsWith('D')) return pin.slice(1)
   return pin
+}
+
+function isSignalPinForBoard(boardId: string | undefined, boardPin: string): boolean {
+  if (boardId) {
+    if (pinSupports(boardId, boardPin, 'power') || pinSupports(boardId, boardPin, 'ground')) {
+      return false
+    }
+    return true
+  }
+  return !['vcc', 'gnd', '5v', '3.3v', 'vin'].includes(boardPin.toLowerCase())
+}
+
+function getConnectionPinSignal(conn: ConnectionInfo): string | undefined {
+  if (!conn.packageId) return undefined
+  const pkg = getComponentPackage(conn.packageId)
+  return pkg?.pins?.find(p => p.id.toLowerCase() === conn.pin.toLowerCase())?.signal
+}
+
+function getConnectionCategory(conn: ConnectionInfo): string {
+  if (conn.packageId) {
+    const pkg = getComponentPackage(conn.packageId)
+    if (pkg?.category) return pkg.category
+  }
+  return conn.componentType || ''
 }
 
 const getMiniMapNodeColor = (node: any) => {
@@ -117,6 +150,7 @@ const getMiniMapNodeColor = (node: any) => {
     case 'servo':
     case 'l298n':
       return '#a5b3cd'
+    case 'boardNode':
     case 'unoNode':
       return '#2fd18b'
     case 'componentNode':
@@ -135,6 +169,7 @@ function FlowCanvasInner() {
     simState,
     schemaNodes,
     schemaEdges,
+    project,
     showGrid,
     showMinimap,
     // Sub-flow system
@@ -337,9 +372,13 @@ function FlowCanvasInner() {
     const params = { ...nodeConfig.params }
     let msg = ''
 
+    const activeBoardId = project?.hardware?.boardId || project?.platform || ''
+
     // Generic metadata-driven pin auto-mapping:
-    const packageId = params.packageId || resolveCanonicalPackageId({ data: nodeConfig })
+    const packageId = nodeConfig.packageId || params.packageId || resolveCanonicalPackageId({ data: nodeConfig })
     const pkg = packageId ? getComponentPackage(packageId) : undefined
+    let matchedSchemaInstanceId: string | undefined
+    let matchedSchemaInstanceName: string | undefined
 
     if (pkg && pkg.pins && pkg.pins.length > 0) {
       // Find schema nodes representing this package
@@ -348,7 +387,7 @@ function FlowCanvasInner() {
       // Collect pins already assigned to existing flow nodes of this package
       const existingFlowNodes = flowNodes.filter(n => {
         const d = (n.data as any) || {}
-        return d.params?.packageId === packageId || resolveCanonicalPackageId(n) === packageId
+        return d.packageId === packageId || d.params?.packageId === packageId || resolveCanonicalPackageId(n) === packageId
       })
 
       const usedPins = new Set(
@@ -361,24 +400,30 @@ function FlowCanvasInner() {
       )
 
       const signalPins = pkg.pins.filter(p => p.signal !== 'power' && p.signal !== 'ground')
-      let targetCompId = compInstances.map(sn => sn.id).find(id => {
+      const targetCompId = compInstances.map(sn => sn.id).find(id => {
         const compConns = conns.filter(c => c.componentId === id)
-        const isAnyPinUsed = compConns.some(c => usedPins.has(pinToNumber(c.arduinoPin)))
+        const isAnyPinUsed = compConns.some(c => usedPins.has(pinToNumber(c.boardPin)))
         return !isAnyPinUsed
       }) || (compInstances.length > 0 ? compInstances[0].id : undefined)
 
       if (targetCompId) {
+        matchedSchemaInstanceId = targetCompId
+        const targetCompNode = compInstances.find(sn => sn.id === targetCompId)
+        const rawTargetInstName = (targetCompNode?.data as any)?.instanceName
+        if (typeof rawTargetInstName === 'string' && rawTargetInstName.trim()) {
+          matchedSchemaInstanceName = rawTargetInstName.trim()
+        }
         const compConns = conns.filter(c => c.componentId === targetCompId)
-        const compLabel = compInstances.find(sn => sn.id === targetCompId)?.data?.label || pkg.metadata?.name || 'Component'
+        const compLabel = targetCompNode?.data?.label || pkg.metadata?.name || 'Component'
         const mappedParts: string[] = []
 
         for (const pin of signalPins) {
           let conn = compConns.find(c => c.pin.toLowerCase() === pin.id.toLowerCase())
           if (!conn && signalPins.length === 1 && compConns.length > 0) {
-            conn = compConns.find(c => !['vcc', 'gnd', '5v', '3.3v'].includes(c.arduinoPin.toLowerCase()))
+            conn = compConns.find(c => isSignalPinForBoard(activeBoardId, c.boardPin))
           }
           if (conn) {
-            const pinNumber = pinToNumber(conn.arduinoPin)
+            const pinNumber = pinToNumber(conn.boardPin)
             params[pin.id] = pinNumber
             if (pin.id !== 'pin1' && !pin.id.toLowerCase().endsWith('pin')) {
               params[`${pin.id}Pin`] = pinNumber
@@ -386,7 +431,7 @@ function FlowCanvasInner() {
             if (signalPins.length === 1) {
               params.pin = pinNumber
             }
-            mappedParts.push(`${pin.label || pin.id.toUpperCase()} = ${conn.arduinoPin}`)
+            mappedParts.push(`${pin.label || pin.id.toUpperCase()} = ${conn.boardPin}`)
           }
         }
 
@@ -398,51 +443,59 @@ function FlowCanvasInner() {
       const usedPins = flowNodes
         .filter(n => (n.data as any)?.nodeType === 'analog_read')
         .map(n => pinToNumber((n.data as any)?.params?.pin || ''))
-      const analogConns = conns.filter(c => c.arduinoPin.toUpperCase().startsWith('A') && !['vcc', 'gnd', '5v', '3.3v'].includes(c.arduinoPin.toLowerCase()))
-      let targetConn = analogConns.find(c => !usedPins.includes(pinToNumber(c.arduinoPin))) || (analogConns.length > 0 ? analogConns[0] : null)
+      const analogConns = conns.filter(c =>
+        isSignalPinForBoard(activeBoardId, c.boardPin) &&
+        (activeBoardId ? pinSupports(activeBoardId, c.boardPin, 'analog_in') : c.boardPin.toUpperCase().startsWith('A'))
+      )
+      const targetConn = analogConns.find(c => !usedPins.includes(pinToNumber(c.boardPin))) || (analogConns.length > 0 ? analogConns[0] : null)
       if (targetConn) {
-        params.pin = pinToNumber(targetConn.arduinoPin)
-        msg = `Auto-mapped ${targetConn.componentLabel} to Pin ${targetConn.arduinoPin}`
+        params.pin = pinToNumber(targetConn.boardPin)
+        msg = `Auto-mapped ${targetConn.componentLabel} to Pin ${targetConn.boardPin}`
       }
     } else if (nodeConfig.nodeType === 'digital_read' || nodeConfig.nodeType === 'pulse_in') {
       const usedPins = flowNodes
         .filter(n => ['digital_read', 'pulse_in'].includes((n.data as any)?.nodeType))
         .map(n => pinToNumber((n.data as any)?.params?.pin || ''))
-      const inputConns = conns.filter(c => 
-        (c.componentType === 'sensor' || c.componentLabel.toLowerCase().includes('button') || c.componentLabel.toLowerCase().includes('switch')) &&
-        !['vcc', 'gnd', '5v', '3.3v'].includes(c.arduinoPin.toLowerCase())
-      )
-      let targetConn = inputConns.find(c => !usedPins.includes(pinToNumber(c.arduinoPin))) || (inputConns.length > 0 ? inputConns[0] : null)
+      const inputConns = conns.filter(c => {
+        if (!isSignalPinForBoard(activeBoardId, c.boardPin)) return false
+        if (activeBoardId && !pinSupports(activeBoardId, c.boardPin, 'digital_in')) return false
+        const category = getConnectionCategory(c)
+        const signal = getConnectionPinSignal(c)
+        return category === 'sensor' || signal === 'digital_input' || signal === 'pwm_input'
+      })
+      const targetConn = inputConns.find(c => !usedPins.includes(pinToNumber(c.boardPin))) || (inputConns.length > 0 ? inputConns[0] : null)
       if (targetConn) {
-        params.pin = pinToNumber(targetConn.arduinoPin)
-        msg = `Auto-mapped ${targetConn.componentLabel} to Pin ${targetConn.arduinoPin}`
+        params.pin = pinToNumber(targetConn.boardPin)
+        msg = `Auto-mapped ${targetConn.componentLabel} to Pin ${targetConn.boardPin}`
       }
     } else if (nodeConfig.nodeType === 'digital_write') {
       const usedPins = flowNodes
         .filter(n => ['digital_write', 'gpio'].includes((n.data as any)?.nodeType))
         .map(n => pinToNumber((n.data as any)?.params?.pin || ''))
-      const outputConns = conns.filter(c => 
-        (c.componentType === 'actuator' || c.componentLabel.toLowerCase().includes('led') || c.componentLabel.toLowerCase().includes('relay') || c.componentLabel.toLowerCase().includes('buzzer')) &&
-        !['vcc', 'gnd', '5v', '3.3v'].includes(c.arduinoPin.toLowerCase())
-      )
-      let targetConn = outputConns.find(c => !usedPins.includes(pinToNumber(c.arduinoPin))) || (outputConns.length > 0 ? outputConns[0] : null)
+      const outputConns = conns.filter(c => {
+        if (!isSignalPinForBoard(activeBoardId, c.boardPin)) return false
+        if (activeBoardId && !pinSupports(activeBoardId, c.boardPin, 'digital_out')) return false
+        const category = getConnectionCategory(c)
+        const signal = getConnectionPinSignal(c)
+        return category === 'actuator' || category === 'motor_driver' || signal === 'digital_output' || signal === 'pwm_output'
+      })
+      const targetConn = outputConns.find(c => !usedPins.includes(pinToNumber(c.boardPin))) || (outputConns.length > 0 ? outputConns[0] : null)
       if (targetConn) {
-        params.pin = pinToNumber(targetConn.arduinoPin)
-        msg = `Auto-mapped ${targetConn.componentLabel} to Pin ${targetConn.arduinoPin}`
+        params.pin = pinToNumber(targetConn.boardPin)
+        msg = `Auto-mapped ${targetConn.componentLabel} to Pin ${targetConn.boardPin}`
       }
     } else if (nodeConfig.nodeType === 'pwm_write') {
-      const pwmPins = ['3', '5', '6', '9', '10', '11']
       const usedPins = flowNodes
         .filter(n => (n.data as any)?.nodeType === 'pwm_write')
         .map(n => pinToNumber((n.data as any)?.params?.pin || ''))
-      const pwmConns = conns.filter(c => 
-        pwmPins.includes(pinToNumber(c.arduinoPin)) &&
-        !['vcc', 'gnd', '5v', '3.3v'].includes(c.arduinoPin.toLowerCase())
-      )
-      let targetConn = pwmConns.find(c => !usedPins.includes(pinToNumber(c.arduinoPin))) || (pwmConns.length > 0 ? pwmConns[0] : null)
+      const pwmConns = conns.filter(c => {
+        if (!isSignalPinForBoard(activeBoardId, c.boardPin)) return false
+        return activeBoardId ? pinSupports(activeBoardId, c.boardPin, 'pwm') : false
+      })
+      const targetConn = pwmConns.find(c => !usedPins.includes(pinToNumber(c.boardPin))) || (pwmConns.length > 0 ? pwmConns[0] : null)
       if (targetConn) {
-        params.pin = pinToNumber(targetConn.arduinoPin)
-        msg = `Auto-mapped PWM ${targetConn.componentLabel} to Pin ${targetConn.arduinoPin}`
+        params.pin = pinToNumber(targetConn.boardPin)
+        msg = `Auto-mapped PWM ${targetConn.componentLabel} to Pin ${targetConn.boardPin}`
       }
     }
 
@@ -458,6 +511,13 @@ function FlowCanvasInner() {
       nodeConfig.label = `${fnName}()`
     }
 
+    const instanceName = packageId
+      ? matchedSchemaInstanceName || generateDeterministicInstanceName(packageId, flowNodes)
+      : undefined
+    if (packageId) {
+      params.packageId = packageId
+    }
+
     addActiveFlowNode({
       id: newNodeId,
       type: 'baseNode',
@@ -465,6 +525,9 @@ function FlowCanvasInner() {
       data: {
         label: nodeConfig.label,
         nodeType: nodeConfig.nodeType,
+        ...(packageId ? { packageId } : {}),
+        ...(instanceName ? { instanceName } : {}),
+        ...(matchedSchemaInstanceId ? { componentInstanceId: matchedSchemaInstanceId } : {}),
         icon: nodeConfig.icon,
         params,
       },
@@ -478,7 +541,7 @@ function FlowCanvasInner() {
         targetId: newNodeId,
       }, false)
     }
-  }, [screenToFlowPosition, addActiveFlowNode, schemaNodes, schemaEdges, flowNodes])
+  }, [screenToFlowPosition, addActiveFlowNode, schemaNodes, schemaEdges, flowNodes, project, isReadOnly, pushHistory])
 
   const onDragOver = useCallback((e: React.DragEvent) => {
     e.preventDefault()
@@ -526,10 +589,20 @@ function FlowCanvasInner() {
     const original = flowNodes.find(n => n.id === nodeId)
     if (original) {
       const newId = `node-${Date.now()}`
+      const origData = (original.data || {}) as Record<string, any>
+      const canonicalPkgId = origData.packageId || resolveCanonicalPackageId(original)
+      const instanceName = canonicalPkgId
+        ? generateDeterministicInstanceName(canonicalPkgId, flowNodes)
+        : undefined
       const copy = {
         ...original,
         id: newId,
         position: { x: original.position.x + 40, y: original.position.y + 40 },
+        data: {
+          ...origData,
+          ...(canonicalPkgId ? { packageId: canonicalPkgId } : {}),
+          ...(instanceName ? { instanceName } : {}),
+        },
         selected: false,
       }
       addActiveFlowNode(copy)

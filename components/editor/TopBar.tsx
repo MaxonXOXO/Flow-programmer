@@ -4,7 +4,9 @@ import { useFlowStore } from '@/store/userFlowStore'
 import { Play, Square, Code, LogOut, Cpu, Zap, Box, X } from 'lucide-react'
 import { useState, useEffect, useRef } from 'react'
 import { SimulationEngine } from '@/lib/compiler/runtime/simulationEngine'
-import { GraphToASTCompiler } from '@/lib/compiler/parser/graphParser'
+import { compile } from '@/lib/compiler/api'
+import { buildCompileRequestFromState } from '@/store/compileRequest'
+import { getBoard } from '@/lib/registry/boards'
 import { exportProjectFromState, serializeProject, importProject, extractStoreState } from '@/lib/project/projectManager'
 import { useSettingsStore } from '@/store/useSettingsStore'
 import ArduinoIcon from '@/components/Customkit/ArduinoIcon'
@@ -128,8 +130,12 @@ export default function TopBar({ onCodeOpen }: { onCodeOpen: () => void }) {
       const result = importProject(content)
       if (result.success && result.project) {
         loadProjectState(extractStoreState(result.project))
-        const boardId = result.project.hardware?.boardId || result.project.board?.id || 'arduino_uno'
-        localStorage.setItem('fp_project', JSON.stringify({ name: result.project.metadata.name, platform: boardId }))
+        const boardId = result.project.hardware?.boardId || result.project.board?.id || ''
+        localStorage.setItem('fp_project', JSON.stringify({
+          name: result.project.metadata.name,
+          platform: boardId,
+          ...(result.project.hardware ? { hardware: result.project.hardware } : {}),
+        }))
       } else {
         alert(`Failed to load project file:\n\n${(result.errors || ['Invalid project format.']).join('\n')}`)
       }
@@ -143,11 +149,37 @@ export default function TopBar({ onCodeOpen }: { onCodeOpen: () => void }) {
     
     if (simState.running) {
       try {
-        const compiler = new GraphToASTCompiler(flowNodes, flowEdges, subFlows, {}, schemaNodes, schemaEdges);
-        const program = compiler.compile();
+        const compileResult = compile(
+          buildCompileRequestFromState({
+            project,
+            flowNodes,
+            flowEdges,
+            schemaNodes,
+            schemaEdges,
+            subFlows,
+            subflowInstances,
+          })
+        );
+
+        if (!compileResult.success) {
+          const errorSummary = compileResult.diagnostics
+            .filter(d => d.severity === 'error')
+            .map(d => `[${d.stage}:${d.code}] ${d.message}`)
+            .join('\n');
+          console.error('[SIM COMPILE ERROR]', errorSummary || 'Compilation failed.');
+          setSimState({ running: false, currentNodeId: null });
+          return;
+        }
+
+        const simProgram = compileResult.loweredIr || compileResult.ir || compileResult.ast;
+        if (!simProgram) {
+          console.error('[SIM START ERROR] Compiler returned no IR or AST.');
+          setSimState({ running: false, currentNodeId: null });
+          return;
+        }
 
         const simEngine = new SimulationEngine();
-        simEngine.loadProgram(program, schemaNodes);
+        simEngine.loadProgram(simProgram, schemaNodes as any);
 
         const executeStep = (stepCount: number) => {
           const result = simEngine.step();
@@ -492,29 +524,33 @@ export default function TopBar({ onCodeOpen }: { onCodeOpen: () => void }) {
 
       {/* Right Side Info & Workspace Actions */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        {project && (
-          <div style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 6,
-            background: 'rgba(255, 255, 255, 0.03)',
-            borderRadius: 4,
-            padding: '4px 10px',
-            fontSize: 11,
-            color: 'var(--color-text-normal)',
-          }}>
-            {(!project.platform || project.platform.toLowerCase().includes('arduino')) ? (
-              <ArduinoIcon size={14} color="#00c4b4" />
-            ) : (
-              <Cpu className="w-3.5 h-3.5 text-[#3d8bff]" />
-            )}
-            <span style={{ fontWeight: 600, color: 'var(--color-text-bright)' }}>{project.name}</span>
-            <span style={{ color: 'var(--color-text-dim)' }}>|</span>
-            <span style={{ fontSize: 10, fontFamily: 'monospace', color: 'var(--color-text-dim)' }}>
-              {(project.platform || 'Arduino').toUpperCase()}
-            </span>
-          </div>
-        )}
+        {project && (() => {
+          const activeBoardId = project.hardware?.boardId || project.platform || ''
+          const boardLabel = (activeBoardId && getBoard(activeBoardId)?.name) || activeBoardId || 'Unconfigured'
+          return (
+            <div style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+              background: 'rgba(255, 255, 255, 0.03)',
+              borderRadius: 4,
+              padding: '4px 10px',
+              fontSize: 11,
+              color: 'var(--color-text-normal)',
+            }}>
+              {activeBoardId.toLowerCase().includes('arduino') ? (
+                <ArduinoIcon size={14} color="#00c4b4" />
+              ) : (
+                <Cpu className="w-3.5 h-3.5 text-[#3d8bff]" />
+              )}
+              <span style={{ fontWeight: 600, color: 'var(--color-text-bright)' }}>{project.name}</span>
+              <span style={{ color: 'var(--color-text-dim)' }}>|</span>
+              <span style={{ fontSize: 10, fontFamily: 'monospace', color: 'var(--color-text-dim)' }}>
+                {boardLabel.toUpperCase()}
+              </span>
+            </div>
+          )
+        })()}
 
         <button
           onClick={onCodeOpen}

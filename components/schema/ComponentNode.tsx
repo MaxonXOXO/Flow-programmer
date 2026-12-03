@@ -3,6 +3,7 @@
 import { useLayoutEffect, useEffect } from 'react'
 import { Handle, Position, NodeProps, useUpdateNodeInternals } from '@xyflow/react'
 import { useFlowStore } from '@/store/userFlowStore'
+import { isBoardSchemaNode } from '@/store/nodeIdentity'
 import { GripHorizontal } from 'lucide-react'
 import { ComponentDefinition } from '@/lib/registry/components/types'
 import { getComponentPackageIcon } from '@/lib/registry/components/componentIcon'
@@ -37,7 +38,7 @@ export default function ComponentNode(props: NodeProps) {
 
   // Dynamic orientation calculation: Pins always face the central MCU board
   const thisNode = schemaNodes.find(n => n.id === id)
-  const boardNode = schemaNodes.find(n => n.type === 'boardNode' || n.type === 'unoNode' || n.id === 'arduino-uno' || n.id === 'board')
+  const boardNode = schemaNodes.find(isBoardSchemaNode)
   
   // Use live drag coordinates when available to prevent lag during dragging
   const compX = typeof (props as any).positionAbsoluteX === 'number'

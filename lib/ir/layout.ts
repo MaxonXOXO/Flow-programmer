@@ -1,5 +1,6 @@
 import { Node, Edge } from '@xyflow/react';
-import { Program, Statement, IfStatement, ForLoop, WhileLoop, BlockStatement } from './ast';
+import type { ProgramNode, FunctionDeclarationNode } from '../compiler/ast/ast';
+import type { ReverseProgramNode, ReverseStatementNode } from './cppParser';
 
 export class IRToFlowLayout {
   private nodeIdCounter = 0;
@@ -11,7 +12,7 @@ export class IRToFlowLayout {
     return `node_${type}_${this.nodeIdCounter}`;
   }
 
-  public convert(program: Program): { nodes: Node[]; edges: Edge[] } {
+  public convert(program: ProgramNode | ReverseProgramNode): { nodes: Node[]; edges: Edge[] } {
     this.nodes = [];
     this.edges = [];
     this.nodeIdCounter = 0;
@@ -52,7 +53,7 @@ export class IRToFlowLayout {
   }
 
   private layoutBlock(
-    statements: Statement[],
+    statements: Array<ReverseStatementNode | FunctionDeclarationNode>,
     startX: number,
     startY: number,
     previousNodeId: string,
@@ -64,17 +65,17 @@ export class IRToFlowLayout {
 
     statements.forEach(stmt => {
       // Skip serialized functions as they are parsed into subFlows separately
-      if (stmt.type === 'ExpressionStatement' && stmt.expression.type === 'LiteralExpression') {
+      if (stmt.kind === 'ExpressionStatement' && stmt.expression.kind === 'Literal') {
         const valStr = String(stmt.expression.value);
-        if (valStr.startsWith('{"type":"FunctionDeclaration"')) {
+        if (valStr.startsWith('{"kind":"FunctionDeclaration"') || valStr.startsWith('{"type":"FunctionDeclaration"')) {
           return;
         }
       }
 
-      const nodeId = this.nextNodeId(stmt.type.toLowerCase());
+      const nodeId = this.nextNodeId(stmt.kind.toLowerCase());
       let nodeData: any = { label: '', nodeType: '', params: {} };
 
-      switch (stmt.type) {
+      switch (stmt.kind) {
         case 'VariableDeclaration':
           nodeData = {
             label: `Set ${stmt.name}`,
@@ -84,7 +85,7 @@ export class IRToFlowLayout {
           };
           break;
 
-        case 'AssignmentStatement':
+        case 'Assignment':
           nodeData = {
             label: `Assign ${stmt.name}`,
             nodeType: 'variable',
@@ -104,7 +105,7 @@ export class IRToFlowLayout {
 
         case 'ExpressionStatement': {
           const expr = stmt.expression;
-          if (expr.type === 'FunctionCallExpression') {
+          if (expr.kind === 'CallExpression') {
             if (expr.callee === 'Serial.println' || expr.callee === 'Serial.print') {
               nodeData = {
                 label: 'Print Message',
@@ -143,7 +144,7 @@ export class IRToFlowLayout {
               // Custom hardware plugins
               const type = expr.callee.split('.')[0];
               let params = {};
-              if (expr.arguments[0]?.type === 'LiteralExpression') {
+              if (expr.arguments[0]?.kind === 'Literal') {
                 try {
                   params = JSON.parse(String(expr.arguments[0].value));
                 } catch (e) {}
@@ -183,8 +184,8 @@ export class IRToFlowLayout {
         case 'ForLoop': {
           // Extract limit details
           const from = this.exprToString((stmt.init as any).value || '0');
-          const to = this.exprToString(stmt.condition.type === 'BinaryExpression' ? stmt.condition.right : '10');
-          const step = this.exprToString((stmt.update as any).type === 'AssignmentStatement' ? ((stmt.update as any).value as any).right : '1');
+          const to = this.exprToString(stmt.condition.kind === 'BinaryExpression' ? stmt.condition.right : '10');
+          const step = this.exprToString((stmt.update as any).kind === 'Assignment' ? ((stmt.update as any).value as any).right : '1');
           nodeData = {
             label: 'For Loop',
             nodeType: 'loop',
@@ -228,10 +229,9 @@ export class IRToFlowLayout {
       });
 
       // Special branching layouts
-      if (stmt.type === 'IfStatement') {
+      if (stmt.kind === 'IfStatement') {
         const condNodeId = nodeId;
         // True branch (left)
-        const trueEdge = this.nextNodeId('true_edge');
         const consequentLayout = this.layoutBlock(
           stmt.consequent.body,
           startX - 250,
@@ -262,7 +262,7 @@ export class IRToFlowLayout {
         return;
       }
 
-      if (stmt.type === 'ForLoop' || stmt.type === 'WhileLoop') {
+      if (stmt.kind === 'ForLoop' || stmt.kind === 'WhileLoop') {
         const loopNodeId = nodeId;
         // Body branch (right)
         const bodyLayout = this.layoutBlock(
@@ -302,16 +302,19 @@ export class IRToFlowLayout {
 
   private exprToString(expr: any): string {
     if (!expr) return '';
-    if (expr.type === 'LiteralExpression') {
+    if (expr.kind === 'Literal') {
       return String(expr.value);
     }
-    if (expr.type === 'IdentifierExpression') {
+    if (expr.kind === 'Identifier') {
       return expr.name;
     }
-    if (expr.type === 'BinaryExpression') {
+    if (expr.kind === 'BinaryExpression') {
       return `${this.exprToString(expr.left)} ${expr.operator} ${this.exprToString(expr.right)}`;
     }
-    if (expr.type === 'FunctionCallExpression') {
+    if (expr.kind === 'UnaryExpression') {
+      return `${expr.operator}${this.exprToString(expr.argument)}`;
+    }
+    if (expr.kind === 'CallExpression') {
       return `${expr.callee}(${expr.arguments.map((arg: any) => this.exprToString(arg)).join(', ')})`;
     }
     return '';

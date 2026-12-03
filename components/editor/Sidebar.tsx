@@ -57,26 +57,26 @@ const NODE_TYPES = [
   {
     section: 'Sensor Templates',
     nodes: [
-      { type: 'dht',        label: 'DHT Sensor',      icon: '🌡',  nodeType: 'component', params: { packageId: 'dht11', varTemp: 'temp', varHum: 'hum', pin: '2' } },
-      { type: 'ultrasonic', label: 'Ultrasonic Read', icon: '📡',  nodeType: 'component', params: { packageId: 'ultrasonic_hcsr04', target: 'distance', trigPin: '9', echoPin: '10' } },
-      { type: 'pir',        label: 'PIR Motion',      icon: '👁',  nodeType: 'component', params: { packageId: 'pir_motion', target: 'motion', pin: '3' } },
-      { type: 'ldr',        label: 'LDR Light',       icon: '☀',  nodeType: 'component', params: { packageId: 'ldr_light', target: 'lightVal', pin: 'A0' } },
-      { type: 'ir',         label: 'IR Obstacle',     icon: '👁',  nodeType: 'component', params: { packageId: 'ir_obstacle', target: 'obstacle', pin: '3', variant: 'Active Low' } },
-      { type: 'flame',      label: 'Flame Sensor',    icon: '🔥',  nodeType: 'component', params: { packageId: 'flame_sensor', target: 'flameVal', pin: '4', variant: 'Active Low' } },
-      { type: 'soilMoisture', label: 'Soil Moisture', icon: '🌱',  nodeType: 'component', params: { packageId: 'soil_moisture', target: 'moisture', pin: 'A1', variant: 'Active Low' } },
-      { type: 'waterLevel', label: 'Water Level',     icon: '💧',  nodeType: 'component', params: { packageId: 'water_level', target: 'waterLevel', pin: 'A2', variant: 'Active High' } },
-      { type: 'mqGas',      label: 'MQ Gas Sensor',   icon: '💨',  nodeType: 'component', params: { packageId: 'mq_gas', target: 'gasVal', pin: 'A3', variant: 'Active Low' } },
-      { type: 'vibration',  label: 'Vibration Sensor', icon: '📳',  nodeType: 'component', params: { packageId: 'vibration_sensor', target: 'vibration', pin: '5', variant: 'Active Low' } },
+      { type: 'dht',        packageId: 'dht11',             label: 'DHT Sensor',       icon: '🌡',  nodeType: 'component', params: { packageId: 'dht11', varTemp: 'temp', varHum: 'hum', pin: '2' } },
+      { type: 'ultrasonic', packageId: 'ultrasonic_hcsr04', label: 'Ultrasonic Read',  icon: '📡',  nodeType: 'component', params: { packageId: 'ultrasonic_hcsr04', target: 'distance', trigPin: '9', echoPin: '10' } },
+      { type: 'pir',        packageId: 'pir_motion',        label: 'PIR Motion',       icon: '👁',  nodeType: 'component', params: { packageId: 'pir_motion', target: 'motion', pin: '3' } },
+      { type: 'ldr',        packageId: 'ldr_light',         label: 'LDR Light',        icon: '☀',  nodeType: 'component', params: { packageId: 'ldr_light', target: 'lightVal', pin: 'A0' } },
+      { type: 'ir',         packageId: 'ir_obstacle',       label: 'IR Obstacle',      icon: '👁',  nodeType: 'component', params: { packageId: 'ir_obstacle', target: 'obstacle', pin: '3', variant: 'Active Low' } },
+      { type: 'flame',      packageId: 'flame_sensor',      label: 'Flame Sensor',     icon: '🔥',  nodeType: 'component', params: { packageId: 'flame_sensor', target: 'flameVal', pin: '4', variant: 'Active Low' } },
+      { type: 'soilMoisture', packageId: 'soil_moisture',   label: 'Soil Moisture',    icon: '🌱',  nodeType: 'component', params: { packageId: 'soil_moisture', target: 'moisture', pin: 'A1', variant: 'Active Low' } },
+      { type: 'waterLevel', packageId: 'water_level',       label: 'Water Level',      icon: '💧',  nodeType: 'component', params: { packageId: 'water_level', target: 'waterLevel', pin: 'A2', variant: 'Active High' } },
+      { type: 'mqGas',      packageId: 'mq_gas',            label: 'MQ Gas Sensor',    icon: '💨',  nodeType: 'component', params: { packageId: 'mq_gas', target: 'gasVal', pin: 'A3', variant: 'Active Low' } },
+      { type: 'vibration',  packageId: 'vibration_sensor',  label: 'Vibration Sensor', icon: '📳',  nodeType: 'component', params: { packageId: 'vibration_sensor', target: 'vibration', pin: '5', variant: 'Active Low' } },
     ]
   },
   {
     section: 'Control Devices',
     nodes: [
-      { type: 'servo',      label: 'Servo Motor',     icon: '🔧',  nodeType: 'component', params: { packageId: 'servo_motor', pin: '9', angle: '90' } },
-      { type: 'lcd',        label: 'LCD 16x2 Text',   icon: '📺',  nodeType: 'component', params: { packageId: 'lcd_16x2', text: '"Temp: " + String(temp)', row: '0', col: '0' } },
-      { type: 'oled',       label: 'OLED Text',       icon: '🖥',  nodeType: 'component', params: { packageId: 'oled_display', text: '"Distance: " + String(distance)', x: '0', y: '0', size: '1' } },
-      { type: 'l298n',      label: 'L298N Motor Control', icon: '🔌', nodeType: 'component', params: { packageId: 'l298n', motor: 'Motor A', direction: 'Forward', speed: '255' } },
-      { type: 'l293d',      label: 'L293D Motor Control', icon: '🔌', nodeType: 'component', params: { packageId: 'l293d', motor: 'Motor A', direction: 'Forward', speed: '255' } },
+      { type: 'servo',      packageId: 'servo_motor',       label: 'Servo Motor',         icon: '🔧',  nodeType: 'component', params: { packageId: 'servo_motor', pin: '9', angle: '90' } },
+      { type: 'lcd',        packageId: 'lcd_16x2',          label: 'LCD 16x2 Text',       icon: '📺',  nodeType: 'component', params: { packageId: 'lcd_16x2', text: '"Temp: " + String(temp)', row: '0', col: '0' } },
+      { type: 'oled',       packageId: 'oled_display',      label: 'OLED Text',           icon: '🖥',  nodeType: 'component', params: { packageId: 'oled_display', text: '"Distance: " + String(distance)', x: '0', y: '0', size: '1' } },
+      { type: 'l298n',      packageId: 'l298n',             label: 'L298N Motor Control', icon: '🔌',  nodeType: 'component', params: { packageId: 'l298n', motor: 'Motor A', direction: 'Forward', speed: '255' } },
+      { type: 'l293d',      packageId: 'l293d',             label: 'L293D Motor Control', icon: '🔌',  nodeType: 'component', params: { packageId: 'l293d', motor: 'Motor A', direction: 'Forward', speed: '255' } },
     ]
   },
 ]
@@ -144,6 +144,7 @@ export default function Sidebar() {
       const cat = categoriesMap[comp.category] || { section: comp.category, nodes: [] }
       cat.nodes.push({
         id: comp.id,
+        packageId: comp.id,
         label: comp.name,
         icon: comp.icon || '🔌',
         componentType: comp.category,
@@ -186,7 +187,16 @@ export default function Sidebar() {
 
   const onDragStart = useCallback((e: React.DragEvent, nodeConfig: any) => {
     const type = activeCanvas === 'schema' ? 'schemaComponent' : 'flowNode'
-    const payload = JSON.stringify({ ...nodeConfig, canvasType: type })
+    const canonicalPkgId =
+      nodeConfig.packageId ||
+      nodeConfig.params?.packageId ||
+      nodeConfig.definition?.id ||
+      (activeCanvas === 'schema' ? nodeConfig.id : undefined)
+    const payload = JSON.stringify({
+      ...nodeConfig,
+      ...(canonicalPkgId ? { packageId: canonicalPkgId } : {}),
+      canvasType: type,
+    })
     e.dataTransfer.setData('application/schemanode', payload)
     e.dataTransfer.setData('application/flownode', payload)
     e.dataTransfer.effectAllowed = 'move'
