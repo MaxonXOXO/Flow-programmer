@@ -62,8 +62,8 @@ export const HC05BluetoothPackage: PackageDefinition = {
 
   dependencies: {
     includes: ['SoftwareSerial.h'],
-    globals:  ['SoftwareSerial bt($rx, $tx);'],
-    setup:    ['bt.begin($baudRate);'],
+    globals:  ['SoftwareSerial $instanceName($rx, $tx);'],
+    setup:    ['$instanceName.begin($baudRate);'],
   },
 
   implementations: {
@@ -76,8 +76,8 @@ export const HC05BluetoothPackage: PackageDefinition = {
       subflow: HC05_SUBFLOW_GRAPH,
       dependencies: {
         includes: ['SoftwareSerial.h'],
-        globals:  ['SoftwareSerial bt($rx, $tx);'],
-        setup:    ['bt.begin($baudRate);'],
+        globals:  ['SoftwareSerial $instanceName($rx, $tx);'],
+        setup:    ['$instanceName.begin($baudRate);'],
       },
     },
     esp32_arduino: {
@@ -89,8 +89,8 @@ export const HC05BluetoothPackage: PackageDefinition = {
       subflow: HC05_SUBFLOW_GRAPH,
       dependencies: {
         includes: [],
-        globals:  [],
-        setup:    ['Serial2.begin($baudRate, SERIAL_8N1, $rx, $tx);'],
+        globals:  ['HardwareSerial& $instanceName = Serial2;'],
+        setup:    ['$instanceName.begin($baudRate, SERIAL_8N1, $rx, $tx);'],
       },
     },
     generic: {
@@ -102,8 +102,8 @@ export const HC05BluetoothPackage: PackageDefinition = {
       subflow: HC05_SUBFLOW_GRAPH,
       dependencies: {
         includes: ['SoftwareSerial.h'],
-        globals:  ['SoftwareSerial bt($rx, $tx);'],
-        setup:    ['bt.begin($baudRate);'],
+        globals:  ['SoftwareSerial $instanceName($rx, $tx);'],
+        setup:    ['$instanceName.begin($baudRate);'],
       },
     },
   },
