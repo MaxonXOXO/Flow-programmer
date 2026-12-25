@@ -12,6 +12,8 @@
     "@monaco-editor/react": "^4.7.0",
     "@types/js-yaml": "^4.0.9",
     "@xyflow/react": "^12.10.2",
+    "dockview": "^8.11.1",
+    "dockview-react": "^8.11.1",
     "framer-motion": "^12.38.0",
     "js-yaml": "^5.2.3",
     "lucide-react": "^1.17.0",
