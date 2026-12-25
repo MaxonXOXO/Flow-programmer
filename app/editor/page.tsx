@@ -2,21 +2,13 @@
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import FlowCanvas from '@/components/editor/FlowCanvas'
-import Sidebar from '@/components/editor/Sidebar'
 import TopBar from '@/components/editor/TopBar'
-import SchemaCanvas from '@/components/schema/SchemaCanvas'
 import { useFlowStore } from '@/store/userFlowStore'
-import PropertiesPanel from '@/components/editor/PropertiesPanel'
-import CodePanel, { InlineCodeEditor } from '@/components/editor/CodePanel'
-import WorkspaceTabBar from '@/components/editor/WorkspaceTabBar'
+import CodePanel from '@/components/editor/CodePanel'
 import ActivityBar from '@/components/editor/ActivityBar'
 import PreferencesModal from '@/components/settings/PreferencesModal'
-import DockablePanel from '@/components/windowManager/DockablePanel'
-import ResizeHandle from '@/components/windowManager/ResizeHandle'
-import FloatLayer from '@/components/windowManager/FloatLayer'
+import DockviewWorkspace from '@/components/editor/DockviewWorkspace'
 import { usePanelStore } from '@/store/usePanelStore'
-import { PanelId } from '@/lib/windowManager/types'
 
 import { useSettingsStore } from '@/store/useSettingsStore'
 import { 
@@ -82,20 +74,10 @@ export default function EditorPage() {
     return () => window.removeEventListener('beforeunload', handleBeforeUnload)
   }, [documents])
 
-  // Read authoritative window manager panel layout state
+  // Read authoritative panel visibility state from Dockview wrapper store
   const panels = usePanelStore((s) => s.panels)
-  const validateViewportBounds = usePanelStore((s) => s.validateViewportBounds)
 
-  // Validate floating viewport bounds on window resize
-  useEffect(() => {
-    const handleResize = () => {
-      validateViewportBounds()
-    }
-    window.addEventListener('resize', handleResize)
-    return () => window.removeEventListener('resize', handleResize)
-  }, [validateViewportBounds])
-
-  // Synchronize userFlowStore with window manager visibility state
+  // Synchronize userFlowStore with Dockview panel visibility state
   useEffect(() => {
     useFlowStore.setState({
       showSidebar: panels.sidebar.isVisible,
@@ -103,78 +85,13 @@ export default function EditorPage() {
     })
   }, [panels.sidebar.isVisible, panels.properties.isVisible])
 
-  // Map panel ID to panel content component
-  const renderPanelContent = (id: PanelId) => {
-    switch (id) {
-      case 'sidebar':
-        return <Sidebar />
-      case 'properties':
-        return <PropertiesPanel />
-      default:
-        return null
-    }
-  }
-
-  // Filter visible panels by actual dock position
-  const visiblePanels = Object.values(panels).filter((p) => p.isVisible)
-  const leftDockPanels = visiblePanels.filter((p) => p.dockPosition === 'left')
-  const rightDockPanels = visiblePanels.filter((p) => p.dockPosition === 'right')
-  const bottomDockPanels = visiblePanels.filter((p) => p.dockPosition === 'bottom')
-  const floatingPanels = visiblePanels.filter((p) => p.dockPosition === 'float')
-
   return (
     <div style={{ display: 'flex', flexDirection: 'column', width: '100vw', height: '100vh', background: 'var(--color-bg-base)' }}>
       <TopBar onCodeOpen={() => setCodeOpen(true)} />
       
-      <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
+      <div style={{ display: 'flex', flex: 1, overflow: 'hidden', minHeight: 0 }}>
         <ActivityBar />
-
-        {/* Dynamic Left Dock Region */}
-        {leftDockPanels.map((p) => (
-          <div key={p.id} style={{ display: 'flex', height: '100%', flexShrink: 0 }}>
-            <DockablePanel id={p.id as PanelId}>
-              {renderPanelContent(p.id as PanelId)}
-            </DockablePanel>
-            <ResizeHandle panelId={p.id as PanelId} side="left" />
-          </div>
-        ))}
-
-        {/* Central Workspace Column (Canvas + Dynamic Bottom Dock Region) */}
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-          {/* Primary Center Workspace — ALWAYS occupies remaining available space */}
-          <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', position: 'relative' }}>
-            <WorkspaceTabBar />
-            <div style={{ flex: 1, position: 'relative', overflow: 'hidden' }}>
-              {activeDocument?.type === 'schema' ? (
-                <SchemaCanvas />
-              ) : activeDocument?.type === 'code' ? (
-                <InlineCodeEditor />
-              ) : (
-                <FlowCanvas />
-              )}
-            </div>
-          </div>
-
-          {/* Dynamic Bottom Dock Region */}
-          {bottomDockPanels.map((p) => (
-            <div key={p.id} style={{ display: 'flex', flexDirection: 'column', width: '100%', flexShrink: 0 }}>
-              <ResizeHandle panelId={p.id as PanelId} side="bottom" />
-              <DockablePanel id={p.id as PanelId}>
-                {renderPanelContent(p.id as PanelId)}
-              </DockablePanel>
-            </div>
-          ))}
-        </div>
-
-        {/* Dynamic Right Dock Region */}
-        {rightDockPanels.map((p) => (
-          <div key={p.id} style={{ display: 'flex', height: '100%', flexShrink: 0 }}>
-            <ResizeHandle panelId={p.id as PanelId} side="right" />
-            <DockablePanel id={p.id as PanelId}>
-              {renderPanelContent(p.id as PanelId)}
-            </DockablePanel>
-          </div>
-        ))}
+        <DockviewWorkspace />
       </div>
       
       {/* IDE Status Bar */}
@@ -347,15 +264,6 @@ export default function EditorPage() {
 
       {codeOpen && <CodePanel onClose={() => setCodeOpen(false)} />}
       <PreferencesModal />
-
-      {/* Float Layer — portal target container */}
-      <FloatLayer />
-      {/* Floating panels */}
-      {floatingPanels.map((p) => (
-        <DockablePanel key={p.id} id={p.id as PanelId}>
-          {renderPanelContent(p.id as PanelId)}
-        </DockablePanel>
-      ))}
     </div>
   )
 }
