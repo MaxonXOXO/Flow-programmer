@@ -1,5 +1,7 @@
 import { getBoard, getTarget, pinSupports } from '../../registry/boards';
 import type { CanonicalBoardDefinition, TargetDefinition } from '../../registry/boards/types';
+import { getComponentPackage } from '../../registry/components';
+import { PackageResolverError, resolvePackageImplementation } from '../packages/packageResolver';
 import { createDiagnostic, errorDiagnostic, infoDiagnostic, warningDiagnostic } from '../diagnostics';
 import type { CompilerDiagnostic } from '../diagnostics/types';
 import type {
@@ -7,8 +9,46 @@ import type {
   IRFunction,
   IRProgram,
   IRStatement,
+  LoweredIRComponent,
   LoweredIRProgram,
 } from './types';
+
+function interpolatePlaceholders(
+  template: string,
+  pins: Record<string, string>,
+  params: Record<string, string | number | boolean>,
+  instanceName: string
+): string {
+  return template.replace(/\$([a-zA-Z0-9_]+)/g, (_, key: string) => {
+    if (key === 'instanceName' || key === 'instance') return instanceName;
+    if (pins[key] !== undefined) return pins[key];
+    const lower = key.toLowerCase();
+    if (pins[lower] !== undefined) return pins[lower];
+    if (params[key] !== undefined) return String(params[key]);
+    if (params[lower] !== undefined) return String(params[lower]);
+    return `$${key}`;
+  });
+}
+
+function findUnresolvedPlaceholders(line: string): string[] {
+  const matches = line.match(/\$([a-zA-Z_][a-zA-Z0-9_]*)/g);
+  return matches ? Array.from(new Set(matches)) : [];
+}
+
+function normalizeLibraryEntry(lib: unknown): string | undefined {
+  if (typeof lib === 'string') {
+    const trimmed = lib.trim();
+    return trimmed || undefined;
+  }
+  if (lib && typeof lib === 'object') {
+    const spec = lib as { name?: unknown; version?: unknown };
+    if (typeof spec.name !== 'string' || !spec.name.trim()) return undefined;
+    const name = spec.name.trim();
+    const version = typeof spec.version === 'string' ? spec.version.trim() : '';
+    return version ? `${name}@${version}` : name;
+  }
+  return undefined;
+}
 
 function resolveBoardPinId(board: CanonicalBoardDefinition, rawPin: string): string | undefined {
   const trimmed = rawPin.trim();
@@ -87,8 +127,176 @@ export function lowerIRForTarget(
   const isArduinoCore = resolvedTarget.defaultCompiler === 'arduino_cpp' || resolvedTarget.supportedCompilers.includes('arduino_cpp');
   const isNativeNonArduino = resolvedTarget.defaultCompiler !== 'arduino_cpp';
 
-  // Validate component header / bus requirements against target capabilities
+  // Materialize target-specific lowered components, resolving package implementations,
+  // formatting pins, extracting libraries/headers, and validating template placeholders (V-02/V-03/V-04/V-05).
+  const loweredComponents: LoweredIRComponent[] = [];
+  const explicitSetupPinKeys = new Set<string>();
+  const targetArch = resolvedTarget.id.startsWith('esp32')
+    ? 'xtensa'
+    : ir.hardware.architecture;
+
   for (const comp of ir.components) {
+    const targetPins: Record<string, string> = {};
+    for (const [pinKey, rawPin] of Object.entries(comp.pins || {})) {
+      const formatted = formatNumericPinForTarget(String(rawPin), targetArch);
+      targetPins[pinKey] = formatted;
+      targetPins[pinKey.toLowerCase()] = formatted;
+    }
+
+    const requiredHeaders: string[] = [];
+    const requiredLibraries: string[] = [];
+    const globals: string[] = [];
+    const setupStatements: string[] = [];
+    const headerSet = new Set<string>();
+    const libSet = new Set<string>();
+    const globalSet = new Set<string>();
+    const setupSet = new Set<string>();
+
+    const addHeader = (raw: string) => {
+      if (raw && !headerSet.has(raw)) {
+        headerSet.add(raw);
+        requiredHeaders.push(raw);
+      }
+    };
+    const addLib = (raw: unknown) => {
+      const normalized = normalizeLibraryEntry(raw);
+      if (normalized && !libSet.has(normalized)) {
+        libSet.add(normalized);
+        requiredLibraries.push(normalized);
+      }
+    };
+
+    const pkg = comp.packageId ? getComponentPackage(comp.packageId) : undefined;
+    if (pkg) {
+      let resolvedImpl: ReturnType<typeof resolvePackageImplementation> | undefined;
+      try {
+        resolvedImpl = resolvePackageImplementation(pkg, targetId as any);
+      } catch (err) {
+        if (err instanceof PackageResolverError) {
+          diagnostics.push(
+            errorDiagnostic(
+              'lowering',
+              err.code,
+              err.message,
+              { componentId: comp.instanceId, packageId: comp.packageId }
+            )
+          );
+        } else {
+          diagnostics.push(
+            errorDiagnostic(
+              'lowering',
+              'LOWERING_PACKAGE_RESOLUTION_FAILED',
+              err instanceof Error ? err.message : String(err),
+              { componentId: comp.instanceId, packageId: comp.packageId }
+            )
+          );
+        }
+      }
+
+      const depSources: Array<Record<string, any>> = resolvedImpl?.dependencies
+        ? [resolvedImpl.dependencies as Record<string, any>]
+        : resolvedImpl
+          ? []
+          : ([pkg.dependencies].filter(Boolean) as Array<Record<string, any>>);
+
+      if (resolvedImpl) {
+        for (const dep of depSources) {
+          if (Array.isArray(dep.includes)) {
+            dep.includes.forEach((inc: string) => addHeader(inc));
+          }
+          if (Array.isArray(dep.libraries)) {
+            dep.libraries.forEach((lib: unknown) => addLib(lib));
+          }
+          if (Array.isArray(dep.globals)) {
+            for (const g of dep.globals) {
+              if (typeof g !== 'string') continue;
+              const rendered = interpolatePlaceholders(g, targetPins, comp.params || {}, comp.instanceName);
+              const unresolved = findUnresolvedPlaceholders(rendered);
+              if (unresolved.length > 0) {
+                diagnostics.push(
+                  errorDiagnostic(
+                    'lowering',
+                    'LOWERING_UNRESOLVED_GLOBAL_PLACEHOLDER',
+                    `Component "${comp.instanceName}" (${comp.packageId}) has unresolved placeholder(s) in global declaration: ${unresolved.join(', ')}.`,
+                    { componentId: comp.instanceId, packageId: comp.packageId }
+                  )
+                );
+                continue;
+              }
+              if (rendered && !globalSet.has(rendered)) {
+                globalSet.add(rendered);
+                globals.push(rendered);
+              }
+            }
+          }
+          if (Array.isArray(dep.setup)) {
+            for (const s of dep.setup) {
+              if (typeof s !== 'string') continue;
+              const line = interpolatePlaceholders(s, targetPins, comp.params || {}, comp.instanceName);
+              const unresolved = findUnresolvedPlaceholders(line);
+              if (unresolved.length > 0) {
+                const hasRequiredUnresolved = unresolved.some((tok) => {
+                  const pinName = tok.slice(1).toLowerCase();
+                  const pinDef = pkg.pins?.find((p) => p.id.toLowerCase() === pinName);
+                  return pinDef ? pinDef.required !== false : true;
+                });
+                if (hasRequiredUnresolved) {
+                  diagnostics.push(
+                    errorDiagnostic(
+                      'lowering',
+                      'LOWERING_UNRESOLVED_SETUP_PLACEHOLDER',
+                      `Component "${comp.instanceName}" (${comp.packageId}) has unresolved required placeholder(s) in setup statement: ${unresolved.join(', ')}.`,
+                      { componentId: comp.instanceId, packageId: comp.packageId }
+                    )
+                  );
+                }
+                continue;
+              }
+              if (line && !setupSet.has(line)) {
+                setupSet.add(line);
+                setupStatements.push(line);
+              }
+              const pmMatch = line.match(/pinMode\s*\(\s*([^,\s]+)\s*,/);
+              if (pmMatch) {
+                explicitSetupPinKeys.add(formatNumericPinForTarget(pmMatch[1], targetArch));
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // Preserve any pre-populated synthetic dependencies (e.g. direct unit-test IR mocks)
+    (comp.requiredHeaders || []).forEach(addHeader);
+    (comp.requiredLibraries || []).forEach(addLib);
+    (comp.globals || []).forEach((g) => {
+      if (g && !globalSet.has(g)) {
+        globalSet.add(g);
+        globals.push(g);
+      }
+    });
+    (comp.setupStatements || []).forEach((s) => {
+      if (s && !setupSet.has(s)) {
+        setupSet.add(s);
+        setupStatements.push(s);
+      }
+    });
+
+    loweredComponents.push({
+      instanceId: comp.instanceId,
+      packageId: comp.packageId,
+      instanceName: comp.instanceName,
+      targetPins,
+      params: { ...(comp.params || {}) },
+      requiredHeaders,
+      requiredLibraries,
+      globals,
+      setupStatements,
+    });
+  }
+
+  // Validate component header / bus requirements against target capabilities
+  for (const comp of loweredComponents) {
     for (const rawInc of comp.requiredHeaders) {
       const inc = rawInc.replace(/^#include\s*[<"]?|[>"]?$/g, '').trim();
       if (inc === 'Wire.h' && !targetCapabilities.includes('hardware_i2c') && !targetCapabilities.includes('i2c')) {
@@ -266,7 +474,10 @@ export function lowerIRForTarget(
             }
           }
         }
-        return stmt;
+        return {
+          ...stmt,
+          pin: formatNumericPinForTarget(stmt.pin, targetArch),
+        };
       }
 
       case 'DigitalWrite': {
@@ -441,11 +652,14 @@ export function lowerIRForTarget(
     body: fn.body.map(lowerStatement),
   }));
 
-  // Remove redundant PinMode(pin, 'OUTPUT') when ESP32 LEDC attached the pin
+  // Remove redundant PinMode statements already covered by component setup or ESP32 LEDC attachment
   const filteredSetup = initialLoweredSetup.filter(s => {
-    if (s.kind === 'PinMode' && s.mode === 'OUTPUT') {
-      const norm = formatNumericPinForTarget(s.pin, ir.hardware.architecture);
-      if (ledcAttachedPins.has(norm)) {
+    if (s.kind === 'PinMode') {
+      const norm = formatNumericPinForTarget(s.pin, targetArch);
+      if (explicitSetupPinKeys.has(norm)) {
+        return false;
+      }
+      if (s.mode === 'OUTPUT' && ledcAttachedPins.has(norm)) {
         return false;
       }
     }
@@ -458,6 +672,7 @@ export function lowerIRForTarget(
     ir,
     targetId,
     targetCapabilities,
+    loweredComponents,
     loweredSetup,
     loweredLoop,
     loweredFunctions,
