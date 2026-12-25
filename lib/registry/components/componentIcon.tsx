@@ -26,6 +26,16 @@ import {
   Layers,
   Plug,
 } from 'lucide-react'
+import {
+  DhtSensorIcon,
+  PirMotionIcon,
+  IrObstacleIcon,
+  PushButtonIcon,
+  DcMotorIcon,
+  L298NIcon,
+  L293DIcon,
+  OledDisplayIcon,
+} from '../../../components/Customkit/ModuleIcons'
 import { getComponentPackage } from './index'
 import { resolveCanonicalPackageId } from '../../packages/packageGraphInstantiator'
 
@@ -93,7 +103,50 @@ export function isFlowPackageComponent(componentOrNode: any): boolean {
 }
 
 /**
- * Maps a package icon symbol (e.g. '📡') to its canonical Lucide vector component.
+ * Maps canonical hardware module package IDs to their custom 24×24 line-art SVG icons.
+ */
+function renderModuleIconByPackageId(
+  packageId: string,
+  options?: { className?: string; color?: string; style?: React.CSSProperties }
+): React.ReactNode {
+  const iconProps = {
+    className: options?.className || 'w-4 h-4',
+    style: {
+      color: options?.color || 'currentColor',
+      ...options?.style,
+    },
+  }
+
+  switch (packageId.toLowerCase().trim()) {
+    case 'dht11':
+    case 'dht22':
+    case 'dht':
+      return <DhtSensorIcon {...iconProps} />
+    case 'pir_motion':
+    case 'pir':
+      return <PirMotionIcon {...iconProps} />
+    case 'ir_obstacle':
+    case 'ir':
+      return <IrObstacleIcon {...iconProps} />
+    case 'push_button':
+    case 'button':
+      return <PushButtonIcon {...iconProps} />
+    case 'dc_motor':
+      return <DcMotorIcon {...iconProps} />
+    case 'l298n':
+      return <L298NIcon {...iconProps} />
+    case 'l293d':
+      return <L293DIcon {...iconProps} />
+    case 'oled_display':
+    case 'oled':
+      return <OledDisplayIcon {...iconProps} />
+    default:
+      return null
+  }
+}
+
+/**
+ * Maps a package icon symbol (e.g. '📡') to its canonical vector component.
  */
 export function renderVectorIconForSymbol(
   symbol: string,
@@ -107,10 +160,11 @@ export function renderVectorIconForSymbol(
     },
   }
 
-  switch (symbol) {
+  const normalized = symbol.replace(/\uFE0F/g, '')
+
+  switch (normalized) {
     case '📡':
       return <Radio {...iconProps} />
-    case '☀️':
     case '☀':
       return <Sun {...iconProps} />
     case '💡':
@@ -118,11 +172,16 @@ export function renderVectorIconForSymbol(
     case '⬛':
       return <Square {...iconProps} />
     case '🌡':
-      return <Thermometer {...iconProps} />
+      return <DhtSensorIcon {...iconProps} />
     case '👁':
-      return <Eye {...iconProps} />
+      return <IrObstacleIcon {...iconProps} />
+    case '🔘':
+      return <PushButtonIcon {...iconProps} />
     case '⚙':
-      return <Settings {...iconProps} />
+      return <DcMotorIcon {...iconProps} />
+    case '🔀':
+    case '🎛':
+      return <L298NIcon {...iconProps} />
     case '🔧':
       return <Wrench {...iconProps} />
     case '🔔':
@@ -132,7 +191,7 @@ export function renderVectorIconForSymbol(
     case '📺':
       return <Tv {...iconProps} />
     case '🖥':
-      return <Monitor {...iconProps} />
+      return <OledDisplayIcon {...iconProps} />
     case '📶':
       return <Wifi {...iconProps} />
     case '🔥':
@@ -196,6 +255,13 @@ export function getComponentPackageIcon(
         pkg = getComponentPackage(pkgId)
       }
     }
+  }
+
+  // Prefer custom line-art hardware module SVGs when a canonical packageId matches
+  const resolvedPkgId = pkg?.id || pkg?.packageId || pkg?.metadata?.id
+  if (typeof resolvedPkgId === 'string') {
+    const customIcon = renderModuleIconByPackageId(resolvedPkgId, options)
+    if (customIcon) return customIcon
   }
 
   // Extract raw icon symbol from the package
