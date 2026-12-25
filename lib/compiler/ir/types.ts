@@ -77,12 +77,26 @@ export interface IRProgram {
   functions: IRFunction[];
   setup: IRStatement[];
   loop: IRStatement[];
+  diagnostics?: CompilerDiagnostic[];
+}
+
+export interface LoweredIRComponent {
+  instanceId: string;
+  packageId: string;
+  instanceName: string;
+  targetPins: Record<string, string>;
+  params: Record<string, string | number | boolean>;
+  requiredHeaders: string[];
+  requiredLibraries: string[];
+  globals: string[];
+  setupStatements: string[];
 }
 
 export interface LoweredIRProgram {
   ir: IRProgram;
   targetId: string;
   targetCapabilities: string[];
+  loweredComponents?: LoweredIRComponent[];
   loweredSetup: IRStatement[];
   loweredLoop: IRStatement[];
   loweredFunctions: IRFunction[];
