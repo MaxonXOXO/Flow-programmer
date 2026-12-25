@@ -48,8 +48,9 @@ export const DHT11Package: PackageDefinition = {
 
   dependencies: {
     includes: ['DHT.h'],
-    globals:  ['DHT dht($data, $sensorType);'],
-    setup:    ['dht.begin();'],
+    libraries: [{ name: 'adafruit/DHT sensor library' }],
+    globals:  ['DHT $instanceName($data, $sensorType);'],
+    setup:    ['$instanceName.begin();'],
   },
 
   implementations: {
@@ -62,8 +63,9 @@ export const DHT11Package: PackageDefinition = {
       subflow: DHT11_SUBFLOW_GRAPH,
       dependencies: {
         includes: ['DHT.h'],
-        globals:  ['DHT dht($data, $sensorType);'],
-        setup:    ['dht.begin();'],
+        libraries: [{ name: 'adafruit/DHT sensor library' }],
+        globals:  ['DHT $instanceName($data, $sensorType);'],
+        setup:    ['$instanceName.begin();'],
       },
     },
     esp32_arduino: {
@@ -75,8 +77,9 @@ export const DHT11Package: PackageDefinition = {
       subflow: DHT11_SUBFLOW_GRAPH,
       dependencies: {
         includes: ['DHT.h'],
-        globals:  ['DHT dht($data, $sensorType);'],
-        setup:    ['dht.begin();'],
+        libraries: [{ name: 'adafruit/DHT sensor library' }],
+        globals:  ['DHT $instanceName($data, $sensorType);'],
+        setup:    ['$instanceName.begin();'],
       },
     },
     generic: {
@@ -88,8 +91,9 @@ export const DHT11Package: PackageDefinition = {
       subflow: DHT11_SUBFLOW_GRAPH,
       dependencies: {
         includes: ['DHT.h'],
-        globals:  ['DHT dht($data, $sensorType);'],
-        setup:    ['dht.begin();'],
+        libraries: [{ name: 'adafruit/DHT sensor library' }],
+        globals:  ['DHT $instanceName($data, $sensorType);'],
+        setup:    ['$instanceName.begin();'],
       },
     },
   },
