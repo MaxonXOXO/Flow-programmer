@@ -515,6 +515,49 @@ export function validatePackageDefinition(pkg: unknown): ValidationResult {
         });
       }
     });
+    if (deps.libraries !== undefined) {
+      if (!Array.isArray(deps.libraries)) {
+        diagnostics.push({
+          code: 'INVALID_DEPENDENCY_LIBRARIES',
+          path: `${prefix}.libraries`,
+          message: 'dependencies.libraries must be an array of library strings or { name, version? } objects.',
+        });
+      } else {
+        deps.libraries.forEach((lib: unknown, idx: number) => {
+          if (typeof lib === 'string') {
+            if (!lib.trim()) {
+              diagnostics.push({
+                code: 'INVALID_DEPENDENCY_LIBRARY',
+                path: `${prefix}.libraries[${idx}]`,
+                message: 'Library dependency entry must be a non-empty string.',
+              });
+            }
+          } else if (lib && typeof lib === 'object') {
+            const spec = lib as Record<string, unknown>;
+            if (typeof spec.name !== 'string' || !spec.name.trim()) {
+              diagnostics.push({
+                code: 'INVALID_DEPENDENCY_LIBRARY',
+                path: `${prefix}.libraries[${idx}].name`,
+                message: 'Library dependency object must specify a non-empty string "name".',
+              });
+            }
+            if (spec.version !== undefined && typeof spec.version !== 'string') {
+              diagnostics.push({
+                code: 'INVALID_DEPENDENCY_LIBRARY',
+                path: `${prefix}.libraries[${idx}].version`,
+                message: 'Library dependency "version" must be a string when provided.',
+              });
+            }
+          } else {
+            diagnostics.push({
+              code: 'INVALID_DEPENDENCY_LIBRARY',
+              path: `${prefix}.libraries[${idx}]`,
+              message: 'Library dependency entry must be a string or { name, version? } object.',
+            });
+          }
+        });
+      }
+    }
   };
 
   if (p.dependencies) {
@@ -538,10 +581,11 @@ export function validatePackageDefinition(pkg: unknown): ValidationResult {
 
   foundPlaceholders.forEach(({ token, path }) => {
     const lowerToken = token.toLowerCase();
+    const isBuiltinToken = lowerToken === 'instancename' || lowerToken === 'instance';
     const isDeclaredPin = declaredPinIds.has(lowerToken);
     const isDeclaredProp = declaredPropertyIds.has(lowerToken);
 
-    if (!isDeclaredPin && !isDeclaredProp) {
+    if (!isBuiltinToken && !isDeclaredPin && !isDeclaredProp) {
       diagnostics.push({
         code: 'UNDECLARED_PLACEHOLDER',
         path,
