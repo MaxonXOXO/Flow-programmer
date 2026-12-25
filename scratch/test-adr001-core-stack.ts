@@ -413,6 +413,213 @@ for (const comp of allComponents) {
     compRes.success === true && Boolean(compRes.generatedCode?.main) && Boolean(compRes.buildManifest),
     `3.4 [${comp.id}]: compiles end-to-end via compile() (errors: ${errorMsgs.join('; ') || 'none'})`
   );
+
+  const cpp = compRes.generatedCode?.main || '';
+  assert(
+    !/\$[a-zA-Z_][a-zA-Z0-9_]*/.test(cpp),
+    `3.5 [${comp.id}]: generated C++ has no unresolved $param tokens`
+  );
+
+  const globalsMatch = cpp.match(/\/\/ Global Instances\n([\s\S]*?)(?:\n\n|\nvoid setup)/);
+  const globalLines = globalsMatch
+    ? globalsMatch[1].split('\n').map(l => l.trim()).filter(Boolean)
+    : [];
+  assert(
+    new Set(globalLines).size === globalLines.length,
+    `3.6 [${comp.id}]: Global Instances has no duplicate lines`
+  );
+
+  const setupMatch = cpp.match(/void setup\(\)\s*\{([\s\S]*?)\n\}/);
+  const setupLines = setupMatch
+    ? setupMatch[1].split('\n').map(l => l.trim()).filter(Boolean)
+    : [];
+  assert(
+    new Set(setupLines).size === setupLines.length,
+    `3.7 [${comp.id}]: void setup() has no duplicate lines`
+  );
+
+  assert(
+    !(/\.(uartWrite|uartRead|rfWrite|rfRead|drive)\(/.test(cpp)),
+    `3.8 [${comp.id}]: generated C++ has no invalid generic peripheral method names`
+  );
+
+  const canonicalInst = `${comp.id}_inst_${comp.id}`;
+  if (['dht11', 'servo_motor', 'lcd_16x2', 'oled_display', 'hc05_bluetooth', 'nrf24l01'].includes(comp.id)) {
+    assert(
+      globalLines.some(l => l.includes(canonicalInst)),
+      `3.9 [${comp.id}]: global declaration uses canonical instance name (${canonicalInst})`
+    );
+  }
+  if (comp.id === 'dht11' || comp.id === 'nrf24l01') {
+    assert(
+      !setupLines.some(l => l.startsWith('pinMode(')),
+      `3.10 [${comp.id}]: setup() has no spurious pinMode() calls`
+    );
+  }
+  if (comp.id === 'oled_display') {
+    assert(
+      cpp.includes(`${canonicalInst}.setTextSize(1);`) && cpp.includes(`${canonicalInst}.setCursor(0, 0);`),
+      `3.10 [oled_display]: emits setTextSize(1) and 2-arg setCursor(0, 0)`
+    );
+  }
+}
+
+// 3.11: hc05_bluetooth on esp32_arduino uses HardwareSerial& / Serial2 and not SoftwareSerial.h
+{
+  const espHc05Res = compile({
+    project: {
+      id: 'proj_hc05_esp32',
+      name: 'HC05 ESP32',
+      version: 2,
+      hardware: { boardId: 'esp32', targetId: 'esp32_arduino' },
+    },
+    graph: {
+      schema: {
+        nodes: [
+          { id: 'board', type: 'boardNode', data: { boardId: 'esp32', label: 'ESP32' }, position: { x: 0, y: 0 } },
+          { id: 'inst_hc05', type: 'componentNode', data: { packageId: 'hc05_bluetooth', componentInstanceId: 'inst_hc05', label: 'HC-05' }, position: { x: 250, y: 0 } },
+        ],
+        edges: [
+          { id: 'se_tx', source: 'board', target: 'inst_hc05', sourceHandle: 'GPIO18', targetHandle: 'tx' },
+          { id: 'se_rx', source: 'board', target: 'inst_hc05', sourceHandle: 'GPIO19', targetHandle: 'rx' },
+        ],
+      },
+      flow: {
+        nodes: [
+          { id: 'start_node', type: 'baseNode', data: { nodeType: 'start', label: 'Start' }, position: { x: 0, y: 0 } },
+          {
+            id: 'inst_hc05',
+            type: 'componentNode',
+            data: {
+              nodeType: 'component',
+              packageId: 'hc05_bluetooth',
+              componentInstanceId: 'inst_hc05',
+              label: 'HC-05',
+              params: { packageId: 'hc05_bluetooth', componentInstanceId: 'inst_hc05', receivedData: 'bt_rx', target: 'bt_rx' },
+            },
+            position: { x: 200, y: 0 },
+          },
+        ],
+        edges: [
+          { id: 'fe_1', source: 'start_node', target: 'inst_hc05', sourceHandle: 'flow', targetHandle: 'flow' },
+        ],
+      },
+    },
+  });
+  const espHc05Cpp = espHc05Res.generatedCode?.main || '';
+  assert(
+    espHc05Res.success === true &&
+      espHc05Cpp.includes('HardwareSerial& hc05_bluetooth_inst_hc05 = Serial2;') &&
+      !espHc05Cpp.includes('SoftwareSerial.h'),
+    '3.11 [hc05_bluetooth @ esp32_arduino]: uses HardwareSerial& / Serial2 without SoftwareSerial.h'
+  );
+}
+
+// 3.12: flame_sensor with only DO wired drops unwired optional AO pinMode($ao, INPUT)
+{
+  const flameRes = compile({
+    project: {
+      id: 'proj_flame_do_only',
+      name: 'Flame DO Only',
+      version: 2,
+      hardware: { boardId: 'arduino_uno', targetId: 'arduino_uno' },
+    },
+    graph: {
+      schema: {
+        nodes: [
+          { id: 'board', type: 'boardNode', data: { boardId: 'arduino_uno', label: 'Arduino Uno' }, position: { x: 0, y: 0 } },
+          { id: 'comp_flame', type: 'componentNode', data: { packageId: 'flame_sensor', componentInstanceId: 'comp_flame', instanceName: 'flame_sensor', label: 'Flame Sensor' }, position: { x: 250, y: 0 } },
+        ],
+        edges: [
+          { id: 'se_do', source: 'board', target: 'comp_flame', sourceHandle: 'D11', targetHandle: 'do' },
+        ],
+      },
+      flow: {
+        nodes: [
+          { id: 'start_node', type: 'baseNode', data: { nodeType: 'start', label: 'Start' }, position: { x: 0, y: 0 } },
+          { id: 'read_fire', type: 'baseNode', data: { nodeType: 'digital_read', params: { pin: '11', target: 'fire' } }, position: { x: 200, y: 0 } },
+        ],
+        edges: [
+          { id: 'fe_1', source: 'start_node', target: 'read_fire', sourceHandle: 'flow', targetHandle: 'flow' },
+        ],
+      },
+    },
+  });
+  const flameCpp = flameRes.generatedCode?.main || '';
+  assert(
+    flameRes.success === true && flameCpp.includes('pinMode(11, INPUT);') && !flameCpp.includes('$ao'),
+    '3.12 [flame_sensor]: drops unresolved pinMode($ao, INPUT) when optional AO pin is unwired'
+  );
+}
+
+// 3.13: Two Flow LCD nodes referencing one Schema lcd_16x2 both emit calls on the schema instanceName
+{
+  const dualLcdRes = compile({
+    project: {
+      id: 'proj_dual_lcd_flow',
+      name: 'Dual LCD Flow',
+      version: 2,
+      hardware: { boardId: 'arduino_uno', targetId: 'arduino_uno' },
+    },
+    graph: {
+      schema: {
+        nodes: [
+          { id: 'board', type: 'boardNode', data: { boardId: 'arduino_uno', label: 'Arduino Uno' }, position: { x: 0, y: 0 } },
+          { id: 'comp_lcd', type: 'componentNode', data: { packageId: 'lcd_16x2', componentInstanceId: 'comp_lcd', instanceName: 'lcd_16x2', label: 'LCD 16x2' }, position: { x: 250, y: 0 } },
+        ],
+        edges: [
+          { id: 'se_sda', source: 'board', target: 'comp_lcd', sourceHandle: 'A4', targetHandle: 'sda' },
+          { id: 'se_scl', source: 'board', target: 'comp_lcd', sourceHandle: 'A5', targetHandle: 'scl' },
+        ],
+      },
+      flow: {
+        nodes: [
+          { id: 'start_node', type: 'baseNode', data: { nodeType: 'start', label: 'Start' }, position: { x: 0, y: 0 } },
+          { id: 'read_fire', type: 'baseNode', data: { nodeType: 'digital_read', params: { pin: '11', target: 'fire' } }, position: { x: 160, y: 0 } },
+          { id: 'cond_1', type: 'baseNode', data: { nodeType: 'condition', params: { condition: 'fire > 0' } }, position: { x: 320, y: 0 } },
+          {
+            id: 'lcd_then',
+            type: 'componentNode',
+            data: {
+              nodeType: 'component',
+              packageId: 'lcd_16x2',
+              componentInstanceId: 'comp_lcd',
+              instanceName: 'lcd_16x2',
+              params: { packageId: 'lcd_16x2', componentInstanceId: 'comp_lcd', text: '"Flame detected!"', row: '0', col: '0' },
+            },
+            position: { x: 520, y: -80 },
+          },
+          {
+            id: 'lcd_else',
+            type: 'componentNode',
+            data: {
+              nodeType: 'component',
+              packageId: 'lcd_16x2',
+              componentInstanceId: 'comp_lcd',
+              instanceName: 'lcd_16x2_2',
+              params: { packageId: 'lcd_16x2', componentInstanceId: 'comp_lcd', text: '"Flame not detected!"', row: '0', col: '0' },
+            },
+            position: { x: 520, y: 80 },
+          },
+        ],
+        edges: [
+          { id: 'fe_1', source: 'start_node', target: 'read_fire', sourceHandle: 'flow', targetHandle: 'flow' },
+          { id: 'fe_2', source: 'read_fire', target: 'cond_1', sourceHandle: 'flow', targetHandle: 'flow' },
+          { id: 'fe_3', source: 'cond_1', target: 'lcd_then', sourceHandle: 'true', targetHandle: 'flow' },
+          { id: 'fe_4', source: 'cond_1', target: 'lcd_else', sourceHandle: 'false', targetHandle: 'flow' },
+        ],
+      },
+    },
+  });
+  const dualLcdCpp = dualLcdRes.generatedCode?.main || '';
+  assert(
+    dualLcdRes.success === true &&
+      dualLcdCpp.includes('LiquidCrystal_I2C lcd_16x2(0x27, 16, 2);') &&
+      dualLcdCpp.includes('lcd_16x2.print("Flame detected!");') &&
+      dualLcdCpp.includes('lcd_16x2.print("Flame not detected!");') &&
+      !dualLcdCpp.includes('lcd_16x2_2'),
+    '3.13 [dual lcd_16x2 flow nodes]: both branches bind to schema instanceName lcd_16x2 (no stale lcd_16x2_2)'
+  );
 }
 
 // ─────────────────────────────────────────────────────────────────
@@ -887,6 +1094,283 @@ assert(
     JSON.stringify(firstRun.buildManifest) === JSON.stringify(secondRun.buildManifest),
   '8.2: Repeated compile() after interleaved multi-target compilations is 100% stateless & byte-identical'
 );
+
+// ─────────────────────────────────────────────────────────────────
+// 9. Phase 1 Architecture Corrections (V-01 through V-05)
+// ─────────────────────────────────────────────────────────────────
+console.log('\n--- 9. Phase 1 Architecture Corrections (V-01 through V-05) ---');
+
+// V-01: MCU PinMode direction synthesis matches component-perspective pin signals
+{
+  const v01UnoHw = resolveHardwareContractDetailed('arduino_uno', 'arduino_uno').hardware!;
+  const customSensorDef = {
+    id: 'custom_dig_sensor',
+    pins: [{ id: 'out', label: 'OUT', signal: 'digital_output', required: true }],
+    outputs: [{ id: 'val', label: 'Val', type: 'bool' }],
+    properties: [],
+    dependencies: { includes: [], globals: [], setup: [] },
+  };
+  const customActuatorDef = {
+    id: 'custom_dig_actuator',
+    pins: [{ id: 'in', label: 'IN', signal: 'digital_input', required: true }],
+    outputs: [],
+    properties: [],
+    dependencies: { includes: [], globals: [], setup: [] },
+  };
+
+  const v01Ir = buildIR(
+    { kind: 'Program', body: [] },
+    v01UnoHw,
+    [
+      { id: 'board', type: 'boardNode', data: { boardId: 'arduino_uno' }, position: { x: 0, y: 0 } },
+      { id: 's1', type: 'componentNode', data: { packageId: 'custom_dig_sensor', instanceName: 's1', definition: customSensorDef }, position: { x: 100, y: 0 } },
+      { id: 'a1', type: 'componentNode', data: { packageId: 'custom_dig_actuator', instanceName: 'a1', definition: customActuatorDef }, position: { x: 100, y: 100 } },
+    ],
+    [
+      { id: 'e_s1', source: 'board', target: 's1', sourceHandle: 'D4', targetHandle: 'out' },
+      { id: 'e_a1', source: 'board', target: 'a1', sourceHandle: 'D7', targetHandle: 'in' },
+    ]
+  );
+  const s1Mode = v01Ir.setup.find((s) => s.kind === 'PinMode' && s.pin === 'D4');
+  const a1Mode = v01Ir.setup.find((s) => s.kind === 'PinMode' && s.pin === 'D7');
+  assert(
+    Boolean(s1Mode && s1Mode.kind === 'PinMode' && s1Mode.mode === 'INPUT'),
+    '9.1a [V-01]: custom sensor (digital_output) synthesizes MCU PinMode INPUT'
+  );
+  assert(
+    Boolean(a1Mode && a1Mode.kind === 'PinMode' && a1Mode.mode === 'OUTPUT'),
+    '9.1b [V-01]: custom actuator (digital_input) synthesizes MCU PinMode OUTPUT'
+  );
+
+  // Conflict detection: explicit PinMode(D4, INPUT) + DigitalWrite(D4, HIGH)
+  const conflictModeIr = buildIR(
+    {
+      kind: 'Program',
+      body: [
+        {
+          kind: 'ExpressionStatement',
+          expression: {
+            kind: 'CallExpression',
+            callee: 'pinMode',
+            arguments: [
+              { kind: 'Literal', value: 'D4', valueType: 'string' },
+              { kind: 'Identifier', name: 'INPUT' },
+            ],
+          },
+        },
+        {
+          kind: 'ExpressionStatement',
+          expression: {
+            kind: 'CallExpression',
+            callee: 'digitalWrite',
+            arguments: [
+              { kind: 'Literal', value: 'D4', valueType: 'string' },
+              { kind: 'Identifier', name: 'HIGH' },
+            ],
+          },
+        },
+      ],
+    },
+    v01UnoHw,
+    [],
+    []
+  );
+  assert(
+    Boolean(conflictModeIr.diagnostics?.some((d) => d.code === 'IR_PIN_MODE_CONFLICT')),
+    '9.1c [V-01]: conflicting PinMode(D4, INPUT) + digitalWrite(D4, HIGH) emits IR_PIN_MODE_CONFLICT'
+  );
+}
+
+// V-02: Built-in third-party library components populate dependencies.libraries and manifest lib_deps
+{
+  const libChecks: Array<{ pkgId: string; expectedLib: string; pins: Array<[string, string]> }> = [
+    { pkgId: 'dht11', expectedLib: 'adafruit/DHT sensor library', pins: [['D2', 'data']] },
+    { pkgId: 'lcd_16x2', expectedLib: 'marcoschwartz/LiquidCrystal_I2C', pins: [['A4', 'sda'], ['A5', 'scl']] },
+    { pkgId: 'oled_display', expectedLib: 'adafruit/Adafruit SSD1306', pins: [['A4', 'sda'], ['A5', 'scl']] },
+    { pkgId: 'nrf24l01', expectedLib: 'nrf24/RF24', pins: [['D2', 'ce'], ['D4', 'csn'], ['D11', 'mosi'], ['D12', 'miso'], ['D13', 'sck']] },
+  ];
+  for (const check of libChecks) {
+    const cid = `inst_${check.pkgId}`;
+    const res = compile({
+      project: { id: `v02_${check.pkgId}`, name: `v02_${check.pkgId}`, version: 2, hardware: { boardId: 'arduino_uno', targetId: 'arduino_uno' } },
+      graph: {
+        schema: {
+          nodes: [
+            { id: 'board', type: 'boardNode', data: { boardId: 'arduino_uno' }, position: { x: 0, y: 0 } },
+            { id: cid, type: 'componentNode', data: { packageId: check.pkgId, componentInstanceId: cid }, position: { x: 200, y: 0 } },
+          ],
+          edges: check.pins.map(([bp, cp], idx) => ({ id: `e_${idx}`, source: 'board', target: cid, sourceHandle: bp, targetHandle: cp })),
+        },
+        flow: {
+          nodes: [
+            { id: 'start_n', type: 'baseNode', data: { nodeType: 'start' }, position: { x: 0, y: 0 } },
+            { id: cid, type: 'componentNode', data: { nodeType: 'component', packageId: check.pkgId, componentInstanceId: cid, params: { packageId: check.pkgId, componentInstanceId: cid } }, position: { x: 200, y: 0 } },
+          ],
+          edges: [{ id: 'fe1', source: 'start_n', target: cid, sourceHandle: 'flow', targetHandle: 'flow' }],
+        },
+      },
+    });
+    const pio = res.buildManifest?.files['platformio.ini'] || '';
+    const yaml = res.buildManifest?.files['sketch.yaml'] || '';
+    assert(
+      res.success === true &&
+        Boolean(res.dependencies?.libraries.some((l) => l.name === check.expectedLib)) &&
+        pio.includes('lib_deps =') &&
+        pio.includes(check.expectedLib) &&
+        yaml.includes(check.expectedLib),
+      `9.2 [${check.pkgId}]: V-02 declares "${check.expectedLib}" in dependencies, platformio.ini, and sketch.yaml`
+    );
+  }
+
+  // servo_motor on esp32_arduino uses ESP32Servo; arduino_uno uses core Servo.h (no ESP32Servo)
+  const espServoRes = compile({
+    project: { id: 'v02_servo_esp32', name: 'v02_servo_esp32', version: 2, hardware: { boardId: 'esp32', targetId: 'esp32_arduino' } },
+    graph: {
+      schema: {
+        nodes: [
+          { id: 'board', type: 'boardNode', data: { boardId: 'esp32' }, position: { x: 0, y: 0 } },
+          { id: 's1', type: 'componentNode', data: { packageId: 'servo_motor', componentInstanceId: 's1' }, position: { x: 200, y: 0 } },
+        ],
+        edges: [{ id: 'e1', source: 'board', target: 's1', sourceHandle: 'GPIO18', targetHandle: 'signal' }],
+      },
+      flow: {
+        nodes: [
+          { id: 'start_n', type: 'baseNode', data: { nodeType: 'start' }, position: { x: 0, y: 0 } },
+          { id: 's1', type: 'componentNode', data: { nodeType: 'component', packageId: 'servo_motor', componentInstanceId: 's1', params: { packageId: 'servo_motor', componentInstanceId: 's1' } }, position: { x: 200, y: 0 } },
+        ],
+        edges: [{ id: 'fe1', source: 'start_n', target: 's1', sourceHandle: 'flow', targetHandle: 'flow' }],
+      },
+    },
+  });
+  assert(
+    espServoRes.success === true &&
+      Boolean(espServoRes.dependencies?.libraries.some((l) => l.name === 'madhephaestus/ESP32Servo')),
+    '9.2b [servo_motor @ esp32_arduino]: V-02 declares madhephaestus/ESP32Servo'
+  );
+}
+
+// V-03: Canonical IR is target-independent and preserves canonical pin IDs
+{
+  const unoHw = resolveHardwareContractDetailed('arduino_uno', 'arduino_uno').hardware!;
+  const neutralIr = buildIR(
+    { kind: 'Program', body: [] },
+    unoHw,
+    [
+      { id: 'board', type: 'boardNode', data: { boardId: 'arduino_uno' }, position: { x: 0, y: 0 } },
+      { id: 'bt1', type: 'componentNode', data: { packageId: 'hc05_bluetooth', componentInstanceId: 'bt1', instanceName: 'bt1' }, position: { x: 200, y: 0 } },
+    ],
+    [
+      { id: 'e_tx', source: 'board', target: 'bt1', sourceHandle: 'D1', targetHandle: 'tx' },
+      { id: 'e_rx', source: 'board', target: 'bt1', sourceHandle: 'D2', targetHandle: 'rx' },
+    ]
+  );
+  const irSnapshot = JSON.stringify(neutralIr);
+  assert(
+    neutralIr.components[0].pins.tx === 'D1' &&
+      neutralIr.components[0].pins.rx === 'D2' &&
+      neutralIr.components[0].globals.length === 0 &&
+      neutralIr.components[0].setupStatements.length === 0 &&
+      neutralIr.components[0].requiredHeaders.length === 0,
+    '9.3a [V-03]: buildIR() preserves canonical pin IDs (D1/D2) with no target-specific globals/setup/headers'
+  );
+  const loweredUno = lowerIRForTarget(neutralIr, getTarget('arduino_uno'));
+  const loweredEsp = lowerIRForTarget(neutralIr, getTarget('esp32_arduino'));
+  assert(
+    JSON.stringify(neutralIr) === irSnapshot &&
+      Boolean(loweredUno.loweredComponents?.[0].globals.some((g) => g.includes('SoftwareSerial bt1('))) &&
+      Boolean(loweredEsp.loweredComponents?.[0].globals.some((g) => g.includes('HardwareSerial& bt1 = Serial2;'))),
+    '9.3b [V-03]: same IRProgram lowers independently to arduino_uno (SoftwareSerial) and esp32_arduino (Serial2) without mutation'
+  );
+}
+
+// V-04: Unwired required pin placeholder in dep.globals emits error diagnostic instead of leaking $data
+{
+  const unwiredDhtRes = compile({
+    project: { id: 'v04_dht_unwired', name: 'v04_dht_unwired', version: 2, hardware: { boardId: 'arduino_uno', targetId: 'arduino_uno' } },
+    graph: {
+      schema: {
+        nodes: [
+          { id: 'board', type: 'boardNode', data: { boardId: 'arduino_uno' }, position: { x: 0, y: 0 } },
+          { id: 'dht_u', type: 'componentNode', data: { packageId: 'dht11', componentInstanceId: 'dht_u' }, position: { x: 200, y: 0 } },
+        ],
+        edges: [],
+      },
+      flow: {
+        nodes: [
+          { id: 'start_n', type: 'baseNode', data: { nodeType: 'start' }, position: { x: 0, y: 0 } },
+          { id: 'dht_u', type: 'componentNode', data: { nodeType: 'component', packageId: 'dht11', componentInstanceId: 'dht_u', params: { packageId: 'dht11', componentInstanceId: 'dht_u' } }, position: { x: 200, y: 0 } },
+        ],
+        edges: [{ id: 'fe1', source: 'start_n', target: 'dht_u', sourceHandle: 'flow', targetHandle: 'flow' }],
+      },
+    },
+  });
+  assert(
+    unwiredDhtRes.success === false &&
+      unwiredDhtRes.diagnostics.some((d) => d.code === 'INSTANCE_REQUIRED_PIN_UNCONNECTED') &&
+      !(unwiredDhtRes.generatedCode?.main || '').includes('$data'),
+    '9.4a [V-04]: compile() rejects unwired dht11 data pin during expansion (no $data leak)'
+  );
+
+  // Direct lowering path (e.g. schema-only unwired component bypassing Flow expansion)
+  const unoHwV04 = resolveHardwareContractDetailed('arduino_uno', 'arduino_uno').hardware!;
+  const unwiredIr = buildIR(
+    { kind: 'Program', body: [] },
+    unoHwV04,
+    [
+      { id: 'board', type: 'boardNode', data: { boardId: 'arduino_uno' }, position: { x: 0, y: 0 } },
+      { id: 'dht_u', type: 'componentNode', data: { packageId: 'dht11', componentInstanceId: 'dht_u' }, position: { x: 200, y: 0 } },
+    ],
+    []
+  );
+  const unwiredLowered = lowerIRForTarget(unwiredIr, getTarget('arduino_uno'));
+  assert(
+    unwiredLowered.diagnostics.some((d) => d.code === 'LOWERING_UNRESOLVED_GLOBAL_PLACEHOLDER') &&
+      !(unwiredLowered.loweredComponents?.[0].globals || []).some((g) => g.includes('$data')),
+    '9.4b [V-04]: lowerIRForTarget() emits LOWERING_UNRESOLVED_GLOBAL_PLACEHOLDER and drops broken global'
+  );
+}
+
+// V-05: Strict target compatibility rejects Arduino-only packages on non-Arduino native targets
+{
+  let dhtRejected = false;
+  try {
+    resolvePackageImplementation('dht11', 'pico_sdk');
+  } catch (err: any) {
+    dhtRejected = err?.code === 'UNSUPPORTED_TARGET';
+  }
+  assert(dhtRejected, '9.5a [V-05]: resolvePackageImplementation("dht11", "pico_sdk") throws UNSUPPORTED_TARGET');
+
+  const ledPico = resolvePackageImplementation('led', 'pico_sdk');
+  assert(
+    ledPico.strategy === 'graph',
+    '9.5b [V-05]: pure canonical-primitive package "led" still resolves cleanly on pico_sdk'
+  );
+
+  const picoServoRes = compile({
+    project: { id: 'v05_servo_pico', name: 'v05_servo_pico', version: 2, hardware: { boardId: 'raspberry_pi_pico', targetId: 'pico_sdk' } },
+    graph: {
+      schema: {
+        nodes: [
+          { id: 'board', type: 'boardNode', data: { boardId: 'raspberry_pi_pico' }, position: { x: 0, y: 0 } },
+          { id: 'sv1', type: 'componentNode', data: { packageId: 'servo_motor', componentInstanceId: 'sv1' }, position: { x: 200, y: 0 } },
+        ],
+        edges: [{ id: 'e1', source: 'board', target: 'sv1', sourceHandle: 'GP15', targetHandle: 'signal' }],
+      },
+      flow: {
+        nodes: [
+          { id: 'start_n', type: 'baseNode', data: { nodeType: 'start' }, position: { x: 0, y: 0 } },
+          { id: 'sv1', type: 'componentNode', data: { nodeType: 'component', packageId: 'servo_motor', componentInstanceId: 'sv1', params: { packageId: 'servo_motor', componentInstanceId: 'sv1' } }, position: { x: 200, y: 0 } },
+        ],
+        edges: [{ id: 'fe1', source: 'start_n', target: 'sv1', sourceHandle: 'flow', targetHandle: 'flow' }],
+      },
+    },
+  });
+  assert(
+    picoServoRes.success === false &&
+      picoServoRes.diagnostics.some((d) => d.code === 'UNSUPPORTED_TARGET'),
+    '9.5c [V-05]: compile() with servo_motor on pico_sdk fails cleanly with UNSUPPORTED_TARGET'
+  );
+}
 
 console.log('\n==================================================');
 console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
