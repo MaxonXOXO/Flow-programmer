@@ -85,8 +85,9 @@ export const LCD16x2Package: PackageDefinition = {
 
   dependencies: {
     includes: ['Wire.h', 'LiquidCrystal_I2C.h'],
-    globals:  ['LiquidCrystal_I2C lcd($address, $cols, $rows);'],
-    setup:    ['lcd.init();', 'lcd.backlight();'],
+    libraries: [{ name: 'marcoschwartz/LiquidCrystal_I2C' }],
+    globals:  ['LiquidCrystal_I2C $instanceName($address, $cols, $rows);'],
+    setup:    ['$instanceName.init();', '$instanceName.backlight();'],
   },
 
   implementations: {
@@ -99,8 +100,9 @@ export const LCD16x2Package: PackageDefinition = {
       subflow: LCD_16X2_SUBFLOW_GRAPH,
       dependencies: {
         includes: ['Wire.h', 'LiquidCrystal_I2C.h'],
-        globals:  ['LiquidCrystal_I2C lcd($address, $cols, $rows);'],
-        setup:    ['lcd.init();', 'lcd.backlight();'],
+        libraries: [{ name: 'marcoschwartz/LiquidCrystal_I2C' }],
+        globals:  ['LiquidCrystal_I2C $instanceName($address, $cols, $rows);'],
+        setup:    ['$instanceName.init();', '$instanceName.backlight();'],
       },
     },
     esp32_arduino: {
@@ -112,8 +114,9 @@ export const LCD16x2Package: PackageDefinition = {
       subflow: LCD_16X2_SUBFLOW_GRAPH,
       dependencies: {
         includes: ['Wire.h', 'LiquidCrystal_I2C.h'],
-        globals:  ['LiquidCrystal_I2C lcd($address, $cols, $rows);'],
-        setup:    ['lcd.init();', 'lcd.backlight();'],
+        libraries: [{ name: 'marcoschwartz/LiquidCrystal_I2C' }],
+        globals:  ['LiquidCrystal_I2C $instanceName($address, $cols, $rows);'],
+        setup:    ['$instanceName.init();', '$instanceName.backlight();'],
       },
     },
     generic: {
@@ -125,8 +128,9 @@ export const LCD16x2Package: PackageDefinition = {
       subflow: LCD_16X2_SUBFLOW_GRAPH,
       dependencies: {
         includes: ['Wire.h', 'LiquidCrystal_I2C.h'],
-        globals:  ['LiquidCrystal_I2C lcd($address, $cols, $rows);'],
-        setup:    ['lcd.init();', 'lcd.backlight();'],
+        libraries: [{ name: 'marcoschwartz/LiquidCrystal_I2C' }],
+        globals:  ['LiquidCrystal_I2C $instanceName($address, $cols, $rows);'],
+        setup:    ['$instanceName.init();', '$instanceName.backlight();'],
       },
     },
   },
