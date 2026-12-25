@@ -574,15 +574,18 @@ export abstract class BaseCppGenerator {
     const defines: string[] = [];
     const defineSeen = new Set<string>();
     const globals: string[] = [];
+    const globalSeen = new Set<string>();
     const setups: string[] = [profile.serialInitLine];
+    const setupSeen = new Set<string>([profile.serialInitLine]);
     const functionPrototypes: string[] = [];
     const functionDefinitions: string[] = [];
     const functionFiles: Record<string, string> = {};
 
-    const sortedComponents = [...(loweredIr.ir.components || [])].sort((a, b) =>
+    const activeComponents = loweredIr.loweredComponents ?? loweredIr.ir.components ?? [];
+    const sortedComponents = [...activeComponents].sort((a, b) =>
       a.instanceName.localeCompare(b.instanceName)
     );
-    const componentByInstance = new Map<string, IRComponentInstance>();
+    const componentByInstance = new Map<string, { instanceId: string; packageId: string; instanceName: string }>();
     const componentSummaryEntries: string[] = [];
 
     for (const comp of sortedComponents) {
@@ -592,22 +595,27 @@ export abstract class BaseCppGenerator {
         comp.packageId ? `${canonicalName} (${comp.packageId})` : canonicalName
       );
 
-      const pkgDef = comp.packageId ? getComponentPackage(comp.packageId) : undefined;
+      const rawPinsSource = (comp as any).targetPins ?? (comp as any).pins ?? {};
       const formattedRawPins: Record<string, string> = {};
-      for (const [k, v] of Object.entries(comp.pins || {})) {
+      for (const [k, v] of Object.entries(rawPinsSource)) {
         formattedRawPins[k] = this.formatPin(String(v), Boolean(profile.useEsp32PinNames));
       }
-      const pinsMap = this.buildCanonicalPinsMap(formattedRawPins, pkgDef);
 
       for (const g of comp.globals || []) {
-        globals.push(
-          this.interpolateTemplate(g, canonicalName, pinsMap, comp.params || {})
-        );
+        if (!g || /\$[a-zA-Z_][a-zA-Z0-9_]*/.test(g)) continue;
+        if (!globalSeen.has(g)) {
+          globalSeen.add(g);
+          globals.push(g);
+        }
       }
 
       for (const s of comp.setupStatements || []) {
-        const line = this.interpolateTemplate(s, canonicalName, pinsMap, comp.params || {});
-        setups.push(`  ${line.endsWith(';') ? line : `${line};`}`);
+        if (!s || /\$[a-zA-Z_][a-zA-Z0-9_]*/.test(s)) continue;
+        const formatted = `  ${s.endsWith(';') ? s : `${s};`}`;
+        if (!setupSeen.has(formatted)) {
+          setupSeen.add(formatted);
+          setups.push(formatted);
+        }
       }
 
       const sortedPinEntries = Object.entries(formattedRawPins).sort(([a], [b]) =>
@@ -653,7 +661,10 @@ export abstract class BaseCppGenerator {
     const setupDeclared = new Set<string>();
     for (const stmt of setupStmts) {
       const rendered = this.generateIRStatement(stmt, 1, setupDeclared, profile);
-      if (rendered) setups.push(rendered);
+      if (rendered && !setupSeen.has(rendered)) {
+        setupSeen.add(rendered);
+        setups.push(rendered);
+      }
     }
 
     const sortedFunctions = [...fnDefs].sort((a, b) => a.name.localeCompare(b.name));
@@ -917,6 +928,39 @@ export abstract class BaseCppGenerator {
           .map((a) => this.generateIRExpression(a, profile))
           .join(', ');
         const op = stmt.op;
+        const inst = stmt.instanceName ? this.sanitizeIdentifier(stmt.instanceName) : '';
+
+        if (op === 'setCursor' && stmt.packageId === 'oled_display' && stmt.args.length === 3) {
+          const xExpr = this.generateIRExpression(stmt.args[0], profile);
+          const yExpr = this.generateIRExpression(stmt.args[1], profile);
+          const sizeExpr = this.generateIRExpression(stmt.args[2], profile);
+          return `${pad}${inst}.setTextSize(${sizeExpr});\n${pad}${inst}.setCursor(${xExpr}, ${yExpr});`;
+        }
+
+        if (op === 'uartWrite') {
+          return `${pad}${inst}.println(${argsCode || '""'});`;
+        }
+
+        if (op === 'rfWrite') {
+          return `${pad}{ String _rfTx = String(${argsCode || '""'}); ${inst}.stopListening(); ${inst}.write(_rfTx.c_str(), _rfTx.length() + 1); }`;
+        }
+
+        if (op === 'rfRead') {
+          if (stmt.assignTo) {
+            const readBlock = `${pad}{ char _rfRx[32] = {0}; ${inst}.startListening(); if (${inst}.available()) { ${inst}.read(&_rfRx, sizeof(_rfRx)); ${stmt.assignTo} = String(_rfRx); } }`;
+            if (declaredVars.has(stmt.assignTo)) {
+              return `${pad}${stmt.assignTo} = "";\n${readBlock}`;
+            }
+            declaredVars.add(stmt.assignTo);
+            return `${pad}String ${stmt.assignTo} = "";\n${readBlock}`;
+          }
+          return `${pad}{ char _rfRx[32] = {0}; ${inst}.startListening(); if (${inst}.available()) { ${inst}.read(&_rfRx, sizeof(_rfRx)); } }`;
+        }
+
+        if (op === 'drive' && stmt.packageId === 'dc_motor') {
+          return `${pad}// DC Motor (${inst}): drive(${argsCode}) — drive via L298N/L293D motor driver`;
+        }
+
         let callExpr: string;
         if (op === 'ledc_setup') {
           callExpr = `ledcSetup(${argsCode})`;
@@ -926,10 +970,12 @@ export abstract class BaseCppGenerator {
           callExpr = `ledcWrite(${argsCode})`;
         } else if (op === 'tone' || op === 'noTone') {
           callExpr = `${op}(${argsCode})`;
+        } else if (op === 'uartRead') {
+          callExpr = `${inst}.readString()`;
         } else if (op.includes('.')) {
           callExpr = `${op}(${argsCode})`;
-        } else if (stmt.instanceName) {
-          callExpr = `${this.sanitizeIdentifier(stmt.instanceName)}.${op}(${argsCode})`;
+        } else if (inst) {
+          callExpr = `${inst}.${op}(${argsCode})`;
         } else {
           callExpr = `${op}(${argsCode})`;
         }
