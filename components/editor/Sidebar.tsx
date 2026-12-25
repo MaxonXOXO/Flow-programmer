@@ -74,7 +74,7 @@ const NODE_TYPES = [
     nodes: [
       { type: 'servo',      packageId: 'servo_motor',       label: 'Servo Motor',         icon: '🔧',  nodeType: 'component', params: { packageId: 'servo_motor', pin: '9', angle: '90' } },
       { type: 'lcd',        packageId: 'lcd_16x2',          label: 'LCD 16x2 Text',       icon: '📺',  nodeType: 'component', params: { packageId: 'lcd_16x2', text: '"Temp: " + String(temp)', row: '0', col: '0' } },
-      { type: 'oled',       packageId: 'oled_display',      label: 'OLED Text',           icon: '🖥',  nodeType: 'component', params: { packageId: 'oled_display', text: '"Distance: " + String(distance)', x: '0', y: '0', size: '1' } },
+      { type: 'oled',       packageId: 'oled_display',      label: 'OLED Text',           icon: '🖥',  nodeType: 'component', params: { packageId: 'oled_display', text: '"Distance: " + String(distance)', col: '0', row: '0', size: '1' } },
       { type: 'l298n',      packageId: 'l298n',             label: 'L298N Motor Control', icon: '🔌',  nodeType: 'component', params: { packageId: 'l298n', motor: 'Motor A', direction: 'Forward', speed: '255' } },
       { type: 'l293d',      packageId: 'l293d',             label: 'L293D Motor Control', icon: '🔌',  nodeType: 'component', params: { packageId: 'l293d', motor: 'Motor A', direction: 'Forward', speed: '255' } },
     ]
