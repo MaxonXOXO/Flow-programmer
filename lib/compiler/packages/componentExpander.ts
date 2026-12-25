@@ -592,14 +592,26 @@ export function expandComponentGraphs<
     const nodeData = (node.data || {}) as any;
     const params = { ...(nodeData || {}), ...(nodeData.params || {}) };
     const resolvedComponentInstanceId = resolveCanonicalComponentInstanceId(node, packageId, schemaCompNodes);
+    const matchedSchemaNode = schemaCompNodes.find((sn) => sn.id === resolvedComponentInstanceId);
+    const schemaData = (matchedSchemaNode?.data || {}) as Record<string, any>;
+    const schemaInstanceName = matchedSchemaNode
+      ? typeof schemaData.instanceName === 'string' && schemaData.instanceName.trim() !== ''
+        ? schemaData.instanceName
+        : typeof matchedSchemaNode.instanceName === 'string' && matchedSchemaNode.instanceName.trim() !== ''
+          ? matchedSchemaNode.instanceName
+          : typeof schemaData.params?.instanceName === 'string' && schemaData.params.instanceName.trim() !== ''
+            ? schemaData.params.instanceName
+            : deriveInstanceName(packageId, matchedSchemaNode.id)
+      : undefined;
     const explicitInstanceName =
-      typeof nodeData.instanceName === 'string' && nodeData.instanceName.trim() !== ''
+      schemaInstanceName ??
+      (typeof nodeData.instanceName === 'string' && nodeData.instanceName.trim() !== ''
         ? nodeData.instanceName
         : typeof node.instanceName === 'string' && node.instanceName.trim() !== ''
           ? node.instanceName
           : typeof nodeData.params?.instanceName === 'string' && nodeData.params.instanceName.trim() !== ''
             ? nodeData.params.instanceName
-            : undefined;
+            : undefined);
     const instanceName = deriveInstanceName(packageId, resolvedComponentInstanceId, explicitInstanceName);
 
     const graphSource = resolveComponentGraphSource<TNode, TEdge>(node, context);
