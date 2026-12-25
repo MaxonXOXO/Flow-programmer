@@ -258,3 +258,48 @@ body {
 .reduce-motion .react-flow__edge.selected .react-flow__edge-path {
   filter: none !important;
 }
+
+/* ── Dockview Flow-IDE Theme ─────────────────────────────────────────────── */
+.dockview-theme-flow {
+  --dv-paneview-header-border-color: var(--color-border);
+  --dv-tabs-and-actions-container-background-color: var(--color-bg-header);
+  --dv-tabs-and-actions-container-height: 30px;
+  --dv-tabs-and-actions-container-font-size: 11px;
+  --dv-activegroup-visiblepanel-tab-background-color: var(--color-bg-panel);
+  --dv-activegroup-hiddenpanel-tab-background-color: var(--color-bg-header);
+  --dv-inactivegroup-visiblepanel-tab-background-color: var(--color-bg-panel);
+  --dv-inactivegroup-hiddenpanel-tab-background-color: var(--color-bg-header);
+  --dv-tab-divider-color: var(--color-border);
+  --dv-activegroup-visiblepanel-tab-color: var(--color-text-bright);
+  --dv-activegroup-hiddenpanel-tab-color: var(--color-text-dim);
+  --dv-inactivegroup-visiblepanel-tab-color: var(--color-text-normal);
+  --dv-inactivegroup-hiddenpanel-tab-color: var(--color-text-dim);
+  --dv-separator-border: var(--color-border);
+  --dv-paneview-active-outline-color: var(--color-accent);
+  --dv-group-view-background-color: var(--color-bg-panel);
+  --dv-background-color: var(--color-bg-base);
+  --dv-drag-over-background-color: var(--color-accent-dim);
+  --dv-drag-over-border-color: var(--color-accent);
+  --dv-floating-box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  --dv-tabs-container-scrollbar-color: rgba(255, 255, 255, 0.1);
+}
+
+.dockview-theme-flow .dv-tab,
+.dockview-theme-flow .dv-default-tab-content {
+  font-family: var(--font-sans);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+}
+
+.dockview-theme-flow .dv-groupview {
+  background: var(--color-bg-panel);
+}
+
+.dockview-theme-flow .dv-resize-container {
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  overflow: hidden;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+}
