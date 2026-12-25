@@ -331,6 +331,9 @@ export function compile(request: CompileRequest): CompileResult {
 
   // 5. Explicit IR Construction
   const ir = buildIR(ast, hardware, schemaNodes, schemaEdges);
+  if (ir.diagnostics && ir.diagnostics.length > 0) {
+    diagnostics.push(...ir.diagnostics);
+  }
 
   // 6. Target Lowering
   const loweredIr = lowerIRForTarget(ir, targetDef);
