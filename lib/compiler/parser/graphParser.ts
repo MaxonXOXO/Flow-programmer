@@ -547,7 +547,7 @@ export class GraphToASTCompiler {
           }
         } as ExpressionStatementNode);
       } else if (type === 'peripheral_op') {
-        const rawPkgId = data?.params?.packageId || data?.packageId || '';
+        const rawPkgId = data?.params?.packageId || data?.packageId || data?.params?.peripheral || '';
         const packageId = normalizePackageId(rawPkgId ? String(rawPkgId) : 'peripheral') || 'peripheral';
         const compInstanceId = data?.params?.componentInstanceId || data?.componentInstanceId || currentId;
         const rawInstanceName = data?.params?.instanceName || data?.instanceName;
