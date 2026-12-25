@@ -1615,7 +1615,7 @@ export const useFlowStore = create<FlowStore>((set, get) => ({
     const pastedNode = ensureCanonicalNodeIdentity(
       rawPastedNode,
       existingCollection,
-      { forceNewInstanceName: true }
+      { forceNewInstanceName: s.activeCanvas !== 'flow' }
     );
 
     if (s.activeCanvas === 'flow') {
