@@ -9,9 +9,33 @@ import {
   ComponentDependencies
 } from '../../registry/components/types';
 import { getComponentPackage } from '../../registry/components';
+import { getTarget } from '../../registry/boards';
 import { CANONICAL_PRIMITIVE_TYPES } from './packageContract';
 
 const CANONICAL_PRIMITIVES_SET: ReadonlySet<string> = new Set(CANONICAL_PRIMITIVE_TYPES);
+
+const ARDUINO_FRAMEWORK_HEADERS: ReadonlySet<string> = new Set([
+  'Arduino.h',
+  'SoftwareSerial.h',
+  'Servo.h',
+  'ESP32Servo.h',
+  'Wire.h',
+  'SPI.h',
+  'LiquidCrystal_I2C.h',
+  'Adafruit_GFX.h',
+  'Adafruit_SSD1306.h',
+  'DHT.h',
+  'RF24.h',
+  'nRF24L01.h',
+]);
+
+function stripHeaderName(raw: string): string {
+  return raw
+    .trim()
+    .replace(/^#include\s+/, '')
+    .replace(/^["<]|["'>]$/g, '')
+    .trim();
+}
 
 // ─────────────────────────────────────────────────────────────────
 // Resolver Error Definitions
@@ -172,15 +196,23 @@ export function resolvePackageImplementation(
 
   // Deterministic target-aware implementation resolution
   let impl: TargetImplementation | PackageImplementation | undefined;
+  let usedGenericFallback = false;
 
   if (pkg.implementations && typeof pkg.implementations === 'object') {
-    impl = pkg.implementations[targetId] ||
-           pkg.implementations['generic'] ||
-           pkg.implementations['default'];
+    if (pkg.implementations[targetId]) {
+      impl = pkg.implementations[targetId];
+    } else if (pkg.implementations['generic']) {
+      impl = pkg.implementations['generic'];
+      usedGenericFallback = true;
+    } else if (pkg.implementations['default']) {
+      impl = pkg.implementations['default'];
+      usedGenericFallback = true;
+    }
   }
 
   if (!impl && pkg.implementation && typeof pkg.implementation === 'object') {
     impl = pkg.implementation;
+    usedGenericFallback = true;
   }
 
   if (!impl) {
@@ -190,6 +222,43 @@ export function resolvePackageImplementation(
       `Component package "${packageId}" does not support target "${targetId}" and provides no generic implementation.`,
       targetId
     );
+  }
+
+  if (usedGenericFallback && targetId !== 'generic' && targetId !== 'default') {
+    const targetDef = getTarget(targetId);
+    if (targetDef) {
+      const supportedFrameworks = (pkg as CanonicalComponentDefinition).supportedFrameworks;
+      if (
+        Array.isArray(supportedFrameworks) &&
+        !supportedFrameworks.includes(targetDef.defaultCompiler as any)
+      ) {
+        throw new PackageResolverError(
+          'UNSUPPORTED_TARGET',
+          packageId,
+          `Component package "${packageId}" does not support target "${targetId}" (framework "${targetDef.defaultCompiler}").`,
+          targetId
+        );
+      }
+
+      if (targetDef.defaultCompiler !== 'arduino_cpp') {
+        const effectiveDeps = impl.dependencies || (pkg as any)?.dependencies;
+        const includes: unknown[] = Array.isArray(effectiveDeps?.includes)
+          ? effectiveDeps.includes
+          : [];
+        const incompatibleHeader = includes
+          .filter((h): h is string => typeof h === 'string')
+          .map(stripHeaderName)
+          .find((h) => ARDUINO_FRAMEWORK_HEADERS.has(h));
+        if (incompatibleHeader) {
+          throw new PackageResolverError(
+            'UNSUPPORTED_TARGET',
+            packageId,
+            `Component package "${packageId}" requires Arduino-framework header "${incompatibleHeader}" and has no implementation for non-Arduino target "${targetId}".`,
+            targetId
+          );
+        }
+      }
+    }
   }
 
   // Normalize strategy: prefer impl.strategy, fallback to impl.type mapping
