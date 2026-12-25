@@ -47,7 +47,11 @@ export interface ComponentPin {
   id: string;
   /** Human-readable label shown in the UI */
   label: string;
-  /** Electrical signal type carried by this pin */
+  /**
+   * Electrical signal type carried by this pin from the **component's perspective**.
+   * - `digital_output` / `pwm_output` / `analog_output`: component drives signal out → MCU configures pin as `INPUT`.
+   * - `digital_input` / `pwm_input` / `analog_input`: component receives signal in → MCU configures pin as `OUTPUT`.
+   */
   signal: SignalType;
   /** Whether a connection on this pin is mandatory */
   required?: boolean;
@@ -104,12 +108,21 @@ export interface PropertyDefinition {
  * Strings may contain $propertyId placeholders that the compiler
  * interpolates at code-generation time using the instance's params.
  */
+export interface LibraryDependencySpec {
+  /** Registry library name (PlatformIO / Arduino Library Manager) */
+  name: string;
+  /** Optional semver / version constraint (e.g. '^1.4.6') */
+  version?: string;
+}
+
 export interface ComponentDependencies {
   /** #include directives required (e.g. 'Wire.h', 'Servo.h') */
   includes?: string[];
-  /** Global-scope declarations (e.g. 'Servo myServo') */
+  /** External third-party libraries (core framework headers omitted) */
+  libraries?: Array<string | LibraryDependencySpec>;
+  /** Global-scope declarations (e.g. 'Servo $instanceName;') */
   globals?: string[];
-  /** setup() body lines (e.g. 'myServo.attach($signalPin)') */
+  /** setup() body lines (e.g. '$instanceName.attach($signal);') */
   setup?: string[];
 }
 
@@ -259,6 +272,11 @@ export interface CanonicalComponentDefinition {
   properties: PropertyDefinition[];
   /** Compilation dependencies */
   dependencies?: ComponentDependencies;
+  /**
+   * Compiler/framework families compatible with this package's generic fallback implementation.
+   * Pure canonical-primitive packages with no framework headers are portable by default.
+   */
+  supportedFrameworks?: Array<'arduino_cpp' | 'pico_sdk' | 'esp_idf' | 'stm32_hal' | 'avr_c'>;
   /** Target-specific implementation mapping (e.g. 'arduino_uno', 'esp32', 'generic') */
   implementations?: Record<TargetId, TargetImplementation>;
   /** Default/generic implementation shorthand */
