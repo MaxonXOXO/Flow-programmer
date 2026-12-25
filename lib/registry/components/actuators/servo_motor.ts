@@ -50,8 +50,8 @@ export const ServoMotorPackage: PackageDefinition = {
 
   dependencies: {
     includes: ['Servo.h'],
-    globals:  ['Servo myServo;'],
-    setup:    ['myServo.attach($signal);'],
+    globals:  ['Servo $instanceName;'],
+    setup:    ['$instanceName.attach($signal);'],
   },
 
   implementations: {
@@ -64,8 +64,8 @@ export const ServoMotorPackage: PackageDefinition = {
       subflow: SERVO_MOTOR_SUBFLOW_GRAPH,
       dependencies: {
         includes: ['Servo.h'],
-        globals:  ['Servo myServo;'],
-        setup:    ['myServo.attach($signal);'],
+        globals:  ['Servo $instanceName;'],
+        setup:    ['$instanceName.attach($signal);'],
       },
     },
     esp32_arduino: {
@@ -77,8 +77,9 @@ export const ServoMotorPackage: PackageDefinition = {
       subflow: SERVO_MOTOR_SUBFLOW_GRAPH,
       dependencies: {
         includes: ['ESP32Servo.h'],
-        globals:  ['Servo myServo;'],
-        setup:    ['myServo.attach($signal);'],
+        libraries: [{ name: 'madhephaestus/ESP32Servo' }],
+        globals:  ['Servo $instanceName;'],
+        setup:    ['$instanceName.attach($signal);'],
       },
     },
     generic: {
@@ -90,8 +91,8 @@ export const ServoMotorPackage: PackageDefinition = {
       subflow: SERVO_MOTOR_SUBFLOW_GRAPH,
       dependencies: {
         includes: ['Servo.h'],
-        globals:  ['Servo myServo;'],
-        setup:    ['myServo.attach($signal);'],
+        globals:  ['Servo $instanceName;'],
+        setup:    ['$instanceName.attach($signal);'],
       },
     },
   },
