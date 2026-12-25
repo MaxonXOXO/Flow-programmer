@@ -303,7 +303,8 @@ export function resolveDependencies(
   }
 
   // 2. Collect component headers & libraries deterministically (sorted by instanceName)
-  const sortedComponents = [...(loweredIr.ir.components || [])].sort((a, b) =>
+  const activeComponents = loweredIr.loweredComponents ?? loweredIr.ir.components ?? [];
+  const sortedComponents = [...activeComponents].sort((a, b) =>
     a.instanceName.localeCompare(b.instanceName)
   );
 
@@ -476,9 +477,10 @@ export function resolveDependencies(
   // 5. Detect I2C address conflicts across components
   const i2cAddresses = new Map<string, typeof sortedComponents[number]>();
   for (const comp of sortedComponents) {
+    const compPins = (comp as any).targetPins ?? (comp as any).pins ?? {};
     const usesI2c =
       comp.requiredHeaders.some((h) => extractHeaderName(h) === 'Wire.h') ||
-      Object.keys(comp.pins || {}).some((p) => p.toLowerCase() === 'sda' || p.toLowerCase() === 'scl');
+      Object.keys(compPins).some((p) => p.toLowerCase() === 'sda' || p.toLowerCase() === 'scl');
 
     if (!usesI2c) continue;
     const rawAddr = comp.params?.address ?? comp.params?.i2cAddress;
