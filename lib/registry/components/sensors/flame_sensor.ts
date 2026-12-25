@@ -24,7 +24,7 @@ export const FlameSensorPackage: PackageDefinition = {
   pins: [
     { id: 'vcc', label: 'VCC', signal: 'power',          required: true },
     { id: 'do',  label: 'D0',  signal: 'digital_output', required: true },
-    { id: 'ao',  label: 'A0',  signal: 'analog_output',  required: true },
+    { id: 'ao',  label: 'A0',  signal: 'analog_output',  required: false },
     { id: 'gnd', label: 'GND', signal: 'ground',         required: true },
   ],
 
