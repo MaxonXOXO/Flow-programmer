@@ -94,8 +94,9 @@ export const OLEDDisplayPackage: PackageDefinition = {
 
   dependencies: {
     includes: ['Wire.h', 'Adafruit_GFX.h', 'Adafruit_SSD1306.h'],
-    globals:  ['Adafruit_SSD1306 display($width, $height, &Wire, -1);'],
-    setup:    ['display.begin(SSD1306_SWITCHCAPVCC, $address);', 'display.clearDisplay();'],
+    libraries: [{ name: 'adafruit/Adafruit GFX Library' }, { name: 'adafruit/Adafruit SSD1306' }],
+    globals:  ['Adafruit_SSD1306 $instanceName($width, $height, &Wire, -1);'],
+    setup:    ['$instanceName.begin(SSD1306_SWITCHCAPVCC, $address);', '$instanceName.clearDisplay();', '$instanceName.setTextColor(SSD1306_WHITE);'],
   },
 
   implementations: {
@@ -108,8 +109,9 @@ export const OLEDDisplayPackage: PackageDefinition = {
       subflow: OLED_DISPLAY_SUBFLOW_GRAPH,
       dependencies: {
         includes: ['Wire.h', 'Adafruit_GFX.h', 'Adafruit_SSD1306.h'],
-        globals:  ['Adafruit_SSD1306 display($width, $height, &Wire, -1);'],
-        setup:    ['display.begin(SSD1306_SWITCHCAPVCC, $address);', 'display.clearDisplay();'],
+        libraries: [{ name: 'adafruit/Adafruit GFX Library' }, { name: 'adafruit/Adafruit SSD1306' }],
+        globals:  ['Adafruit_SSD1306 $instanceName($width, $height, &Wire, -1);'],
+        setup:    ['$instanceName.begin(SSD1306_SWITCHCAPVCC, $address);', '$instanceName.clearDisplay();', '$instanceName.setTextColor(SSD1306_WHITE);'],
       },
     },
     esp32_arduino: {
@@ -121,8 +123,9 @@ export const OLEDDisplayPackage: PackageDefinition = {
       subflow: OLED_DISPLAY_SUBFLOW_GRAPH,
       dependencies: {
         includes: ['Wire.h', 'Adafruit_GFX.h', 'Adafruit_SSD1306.h'],
-        globals:  ['Adafruit_SSD1306 display($width, $height, &Wire, -1);'],
-        setup:    ['display.begin(SSD1306_SWITCHCAPVCC, $address);', 'display.clearDisplay();'],
+        libraries: [{ name: 'adafruit/Adafruit GFX Library' }, { name: 'adafruit/Adafruit SSD1306' }],
+        globals:  ['Adafruit_SSD1306 $instanceName($width, $height, &Wire, -1);'],
+        setup:    ['$instanceName.begin(SSD1306_SWITCHCAPVCC, $address);', '$instanceName.clearDisplay();', '$instanceName.setTextColor(SSD1306_WHITE);'],
       },
     },
     generic: {
@@ -134,8 +137,9 @@ export const OLEDDisplayPackage: PackageDefinition = {
       subflow: OLED_DISPLAY_SUBFLOW_GRAPH,
       dependencies: {
         includes: ['Wire.h', 'Adafruit_GFX.h', 'Adafruit_SSD1306.h'],
-        globals:  ['Adafruit_SSD1306 display($width, $height, &Wire, -1);'],
-        setup:    ['display.begin(SSD1306_SWITCHCAPVCC, $address);', 'display.clearDisplay();'],
+        libraries: [{ name: 'adafruit/Adafruit GFX Library' }, { name: 'adafruit/Adafruit SSD1306' }],
+        globals:  ['Adafruit_SSD1306 $instanceName($width, $height, &Wire, -1);'],
+        setup:    ['$instanceName.begin(SSD1306_SWITCHCAPVCC, $address);', '$instanceName.clearDisplay();', '$instanceName.setTextColor(SSD1306_WHITE);'],
       },
     },
   },
