@@ -8,7 +8,9 @@ import type {
   StatementNode,
 } from '../ast/ast';
 import { getComponentPackage } from '../../registry/components';
-import { resolvePackageImplementation, sanitizeIdentifier } from '../packages';
+import { warningDiagnostic } from '../diagnostics';
+import type { CompilerDiagnostic } from '../diagnostics/types';
+import { sanitizeIdentifier } from '../packages';
 import { normalizePackageId } from '../parser/nodeNormalizer';
 import type {
   IRComponentInstance,
@@ -54,17 +56,6 @@ function isPowerOrGroundPin(pinName: string, signal?: string): boolean {
   return ['gnd', 'vcc', 'vdd', 'vss', 'vin', '5v', '3.3v', '3v3', 'cathode', 'neg'].includes(lower);
 }
 
-function formatPinForCpp(boardPin: string, hardware: ResolvedHardwareContract): string {
-  const trimmed = boardPin.trim();
-  if (/^D\d+$/i.test(trimmed)) {
-    return trimmed.slice(1);
-  }
-  if (hardware.architecture.startsWith('xtensa') && /^GPIO\d+$/i.test(trimmed)) {
-    return trimmed.slice(4);
-  }
-  return trimmed;
-}
-
 function resolveCanonicalPackageId(node: GraphNodeData): string {
   const data = getNodePayload(node);
   const raw =
@@ -90,21 +81,32 @@ function resolveDeterministicInstanceName(node: GraphNodeData, packageId: string
   return sanitizeIdentifier(packageId ? `${packageId}_${instanceId}` : instanceId);
 }
 
-function interpolatePlaceholders(
-  template: string,
-  pins: Record<string, string>,
-  params: Record<string, string | number | boolean>,
-  instanceName: string
-): string {
-  return template.replace(/\$([a-zA-Z0-9_]+)/g, (_, key: string) => {
-    if (key === 'instanceName' || key === 'instance') return instanceName;
-    if (pins[key] !== undefined) return pins[key];
-    const lower = key.toLowerCase();
-    if (pins[lower] !== undefined) return pins[lower];
-    if (params[key] !== undefined) return String(params[key]);
-    if (params[lower] !== undefined) return String(params[lower]);
-    return `$${key}`;
-  });
+function extractExplicitPinModeMapFromSetup(
+  setupLines: unknown,
+  canonicalPins: Record<string, string>
+): Map<string, 'INPUT' | 'OUTPUT' | 'INPUT_PULLUP'> {
+  const result = new Map<string, 'INPUT' | 'OUTPUT' | 'INPUT_PULLUP'>();
+  if (!Array.isArray(setupLines)) return result;
+
+  for (const rawLine of setupLines) {
+    if (typeof rawLine !== 'string') continue;
+    const match = rawLine.match(/pinMode\s*\(\s*\$?([a-zA-Z0-9_]+)\s*,\s*(INPUT_PULLUP|INPUT|OUTPUT)\s*\)/);
+    if (!match) continue;
+    const token = match[1];
+    const mode = match[2] as 'INPUT' | 'OUTPUT' | 'INPUT_PULLUP';
+    const boundPin = canonicalPins[token] ?? canonicalPins[token.toLowerCase()];
+    if (boundPin) {
+      result.set(boundPin, mode);
+    }
+  }
+  return result;
+}
+
+function canonicalPinKey(rawPin: string): string {
+  const trimmed = rawPin.trim();
+  if (/^D\d+$/i.test(trimmed)) return trimmed.slice(1);
+  if (/^GPIO\d+$/i.test(trimmed)) return trimmed.slice(4);
+  return trimmed.toUpperCase();
 }
 
 function extractPinFromExpr(expr?: ExpressionNode): string {
@@ -403,8 +405,10 @@ export function buildIR(
   }
 
   const components: IRComponentInstance[] = [];
-  const configuredSetupPins = new Set<string>();
+  const configuredPinModes = new Map<string, 'INPUT' | 'OUTPUT' | 'INPUT_PULLUP'>();
+  const libraryManagedComponentIds = new Set<string>();
   const setupStatements: IRStatement[] = [];
+  const diagnostics: CompilerDiagnostic[] = [];
 
   for (const node of schemaNodes) {
     if (isBoardNode(node)) continue;
@@ -435,70 +439,65 @@ export function buildIR(
       });
 
       if (!isPowerOrGroundPin(w.componentPin, signal) && !isPowerOrGroundPin(w.boardPin)) {
-        const cppPin = formatPinForCpp(w.boardPin, hardware);
-        pins[w.componentPin] = cppPin;
-        pins[w.componentPin.toLowerCase()] = cppPin;
+        const canonicalBoardPin = w.boardPin.trim();
+        pins[w.componentPin] = canonicalBoardPin;
+        pins[w.componentPin.toLowerCase()] = canonicalBoardPin;
       }
     }
 
     const rawParams = (data.params || {}) as Record<string, unknown>;
+    const rawConfig = (data.config && typeof data.config === 'object' ? data.config : {}) as Record<string, unknown>;
     const sanitizedParams: Record<string, string | number | boolean> = {};
+    if (Array.isArray(pkg?.properties)) {
+      for (const prop of pkg.properties) {
+        if (
+          prop?.id &&
+          prop.defaultValue !== undefined &&
+          prop.defaultValue !== '' &&
+          (typeof prop.defaultValue === 'string' ||
+            typeof prop.defaultValue === 'number' ||
+            typeof prop.defaultValue === 'boolean')
+        ) {
+          sanitizedParams[prop.id] = prop.defaultValue;
+        }
+      }
+    }
+    for (const [k, v] of Object.entries(rawConfig)) {
+      if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') {
+        sanitizedParams[k] = v;
+      }
+    }
     for (const [k, v] of Object.entries(rawParams)) {
       if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') {
         sanitizedParams[k] = v;
       }
     }
 
-    const requiredHeaders: string[] = [];
-    const requiredLibraries: string[] = [];
-    const globals: string[] = [];
-    const compSetup: string[] = [];
-
-    let resolvedImpl: ReturnType<typeof resolvePackageImplementation> | undefined;
-    if (pkg || packageId) {
-      try {
-        resolvedImpl = resolvePackageImplementation(pkg || packageId, hardware.targetId as any);
-      } catch {
-        resolvedImpl = undefined;
-      }
+    // Track library-managed components & explicit pinMode declarations from package metadata
+    // without resolving target-specific implementations or emitting target C++ strings into canonical IR.
+    const pkgDeps = pkg?.dependencies as Record<string, any> | undefined;
+    if (
+      (Array.isArray(pkgDeps?.includes) && pkgDeps.includes.length > 0) ||
+      (Array.isArray(pkgDeps?.globals) && pkgDeps.globals.length > 0)
+    ) {
+      libraryManagedComponentIds.add(node.id);
     }
 
-    const depSources = [pkg?.dependencies, resolvedImpl?.dependencies].filter(Boolean) as Array<Record<string, any>>;
-    const headerSet = new Set<string>();
-    const libSet = new Set<string>();
-
-    for (const dep of depSources) {
-      if (Array.isArray(dep.includes)) {
-        dep.includes.forEach((inc: string) => {
-          if (inc && !headerSet.has(inc)) {
-            headerSet.add(inc);
-            requiredHeaders.push(inc);
-          }
-        });
-      }
-      if (Array.isArray(dep.libraries)) {
-        dep.libraries.forEach((lib: unknown) => {
-          const libName = typeof lib === 'string' ? lib : (lib as any)?.name;
-          if (libName && !libSet.has(libName)) {
-            libSet.add(libName);
-            requiredLibraries.push(libName);
-          }
-        });
-      }
-      if (Array.isArray(dep.globals)) {
-        dep.globals.forEach((g: string) => {
-          globals.push(interpolatePlaceholders(g, pins, sanitizedParams, instanceName));
-        });
-      }
-      if (Array.isArray(dep.setup)) {
-        dep.setup.forEach((s: string) => {
-          const line = interpolatePlaceholders(s, pins, sanitizedParams, instanceName);
-          compSetup.push(line);
-          const pmMatch = line.match(/pinMode\s*\(\s*([^,\s]+)\s*,/);
-          if (pmMatch) {
-            configuredSetupPins.add(pmMatch[1]);
-          }
-        });
+    const explicitModes = extractExplicitPinModeMapFromSetup(pkgDeps?.setup, pins);
+    for (const [pin, mode] of explicitModes.entries()) {
+      const key = canonicalPinKey(pin);
+      const existing = configuredPinModes.get(key);
+      if (existing && existing !== mode) {
+        diagnostics.push(
+          warningDiagnostic(
+            'ir',
+            'IR_PIN_MODE_CONFLICT',
+            `Conflicting pin mode declarations on pin "${pin}": "${existing}" vs "${mode}". Keeping "${existing}".`,
+            { componentId: node.id, packageId, pinId: pin }
+          )
+        );
+      } else if (!existing) {
+        configuredPinModes.set(key, mode);
       }
     }
 
@@ -508,10 +507,10 @@ export function buildIR(
       instanceName,
       pins,
       params: sanitizedParams,
-      requiredHeaders,
-      requiredLibraries,
-      globals,
-      setupStatements: compSetup,
+      requiredHeaders: [],
+      requiredLibraries: [],
+      globals: [],
+      setupStatements: [],
     });
   }
 
@@ -533,20 +532,55 @@ export function buildIR(
     }
   }
 
-  // Synthesize PinMode setup statements for wired digital/pwm component pins and explicit output writes
+  // Record any explicit PinMode statements inside loop/functions for conflict detection
+  const recordExplicitStmtModes = (stmts: readonly IRStatement[]) => {
+    for (const s of stmts) {
+      if (s.kind === 'PinMode' && s.pin) {
+        const key = canonicalPinKey(s.pin);
+        const existing = configuredPinModes.get(key);
+        if (existing && existing !== s.mode) {
+          diagnostics.push(
+            warningDiagnostic(
+              'ir',
+              'IR_PIN_MODE_CONFLICT',
+              `Conflicting pinMode on pin "${s.pin}": "${existing}" vs "${s.mode}".`,
+              s.nodeId ? { nodeId: s.nodeId, pinId: s.pin } : { pinId: s.pin }
+            )
+          );
+        } else if (!existing) {
+          configuredPinModes.set(key, s.mode);
+        }
+      } else if (s.kind === 'If') {
+        recordExplicitStmtModes(s.thenBody);
+        if (s.elseBody) recordExplicitStmtModes(s.elseBody);
+      } else if (s.kind === 'For') {
+        recordExplicitStmtModes(s.body);
+      }
+    }
+  };
+  recordExplicitStmtModes(loop);
+  functions.forEach(fn => recordExplicitStmtModes(fn.body));
+
+  // V-01: Synthesize MCU-side PinMode statements from component-perspective pin signals:
+  //   component `digital_output` / `pwm_output` drives the MCU → MCU PinMode is INPUT
+  //   component `digital_input` / `pwm_input` receives from MCU → MCU PinMode is OUTPUT
   for (const binding of pinBindings) {
+    if (libraryManagedComponentIds.has(binding.componentInstanceId)) {
+      continue;
+    }
     if (isPowerOrGroundPin(binding.componentPin, binding.signal) || isPowerOrGroundPin(binding.boardPin)) {
       continue;
     }
-    const cppPin = formatPinForCpp(binding.boardPin, hardware);
-    if (configuredSetupPins.has(cppPin)) continue;
+    const canonicalPin = binding.boardPin.trim();
+    const key = canonicalPinKey(canonicalPin);
+    if (configuredPinModes.has(key)) continue;
 
     if (binding.signal === 'digital_output' || binding.signal === 'pwm_output') {
-      configuredSetupPins.add(cppPin);
-      setupStatements.push({ kind: 'PinMode', pin: cppPin, mode: 'OUTPUT' });
-    } else if (binding.signal === 'digital_input') {
-      configuredSetupPins.add(cppPin);
-      setupStatements.push({ kind: 'PinMode', pin: cppPin, mode: 'INPUT' });
+      configuredPinModes.set(key, 'INPUT');
+      setupStatements.push({ kind: 'PinMode', pin: canonicalPin, mode: 'INPUT' });
+    } else if (binding.signal === 'digital_input' || binding.signal === 'pwm_input') {
+      configuredPinModes.set(key, 'OUTPUT');
+      setupStatements.push({ kind: 'PinMode', pin: canonicalPin, mode: 'OUTPUT' });
     }
   }
 
@@ -555,10 +589,23 @@ export function buildIR(
   functions.forEach(fn => collectUsedPinModesFromStatements(fn.body, inferredPinModes));
 
   for (const [pin, mode] of inferredPinModes.entries()) {
-    const cppPin = formatPinForCpp(pin, hardware);
-    if (!configuredSetupPins.has(cppPin)) {
-      configuredSetupPins.add(cppPin);
-      setupStatements.push({ kind: 'PinMode', pin: cppPin, mode });
+    const canonicalPin = pin.trim();
+    const key = canonicalPinKey(canonicalPin);
+    const existing = configuredPinModes.get(key);
+    if (existing && existing !== mode) {
+      diagnostics.push(
+        warningDiagnostic(
+          'ir',
+          'IR_PIN_MODE_CONFLICT',
+          `Pin "${canonicalPin}" is configured as "${existing}" but used in an operation requiring "${mode}".`,
+          { pinId: canonicalPin }
+        )
+      );
+      continue;
+    }
+    if (!existing) {
+      configuredPinModes.set(key, mode);
+      setupStatements.push({ kind: 'PinMode', pin: canonicalPin, mode });
     }
   }
 
@@ -569,5 +616,6 @@ export function buildIR(
     functions,
     setup: setupStatements,
     loop,
+    ...(diagnostics.length > 0 ? { diagnostics } : {}),
   };
 }
