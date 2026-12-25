@@ -9,6 +9,16 @@ import {
   Flame, Droplets, Waves, Wind, Cpu, Maximize2, Plus, Trash2,
   Lightbulb, Volume2, Square, Settings, Wifi, HelpCircle
 } from 'lucide-react'
+import {
+  DhtSensorIcon,
+  PirMotionIcon,
+  IrObstacleIcon,
+  PushButtonIcon,
+  DcMotorIcon,
+  L298NIcon,
+  L293DIcon,
+  OledDisplayIcon,
+} from '@/components/Customkit/ModuleIcons'
 
 interface BaseNodeData {
   label: string
@@ -76,13 +86,13 @@ function getComponentIconByPackageId(packageId: string, iconProps: any) {
     case 'dht11':
     case 'dht22':
     case 'dht':
-      return <Thermometer {...iconProps} />
+      return <DhtSensorIcon {...iconProps} />
     case 'pir_motion':
     case 'pir':
-      return <Eye {...iconProps} />
+      return <PirMotionIcon {...iconProps} />
     case 'ir_obstacle':
     case 'ir':
-      return <Eye {...iconProps} />
+      return <IrObstacleIcon {...iconProps} />
     case 'flame_sensor':
     case 'flame':
       return <Flame {...iconProps} />
@@ -106,10 +116,13 @@ function getComponentIconByPackageId(packageId: string, iconProps: any) {
       return <Tv {...iconProps} />
     case 'oled_display':
     case 'oled':
-      return <Monitor {...iconProps} />
+      return <OledDisplayIcon {...iconProps} />
     case 'l298n':
+      return <L298NIcon {...iconProps} />
     case 'l293d':
-      return <Cpu {...iconProps} />
+      return <L293DIcon {...iconProps} />
+    case 'dc_motor':
+      return <DcMotorIcon {...iconProps} />
     case 'led':
       return <Lightbulb {...iconProps} />
     case 'relay':
@@ -118,7 +131,7 @@ function getComponentIconByPackageId(packageId: string, iconProps: any) {
       return <Volume2 {...iconProps} />
     case 'push_button':
     case 'button':
-      return <PlayCircle {...iconProps} />
+      return <PushButtonIcon {...iconProps} />
     default:
       return null
   }
@@ -776,7 +789,7 @@ export default function BaseNode({ id, data, selected }: NodeProps) {
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
               }}>
-                {val}
+                {Array.isArray(val) ? val.join(', ') : String(val ?? '')}
               </div>
             </div>
           ))
