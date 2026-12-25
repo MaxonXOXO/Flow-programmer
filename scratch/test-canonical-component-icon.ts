@@ -1,7 +1,7 @@
 import assert from 'assert';
 import React from 'react';
 import { isFlowPackageComponent, getComponentPackageIcon } from '../lib/registry/components/componentIcon';
-import { getComponentPackage } from '../lib/registry/components';
+import { getComponentPackage, getAllComponents } from '../lib/registry/components';
 
 console.log('=== TEST CANONICAL COMPONENT ICON RESOLUTION ===\n');
 
@@ -67,6 +67,17 @@ const customFallback = React.createElement('div', { id: 'legacy-fallback' });
 const legacyIcon = getComponentPackageIcon(legacySchemaNode, { fallback: customFallback });
 assert(legacyIcon === customFallback, 'T4.1: Legacy component returns the specified fallback without adding unupgraded icons');
 console.log('✅ [PASS] T4: Legacy fallback preserved for unupgraded components');
+
+// T5: All 22 registered components resolve to non-fallback icons
+console.log('\n--- T5: All 22 Registered Components Icon Coverage ---');
+const allComps = getAllComponents();
+assert(allComps.length === 22, `T5.0: Registry contains 22 components (found ${allComps.length})`);
+const sentinel = React.createElement('span', { id: 'missing-icon-sentinel' });
+for (const comp of allComps) {
+  const icon = getComponentPackageIcon(comp, { fallback: sentinel, className: 'w-4 h-4', color: '#2fd18b' });
+  assert(React.isValidElement(icon) && icon !== sentinel, `T5 [${comp.id}]: resolves to a real icon (not fallback)`);
+}
+console.log('✅ [PASS] T5: All 22 components render valid vector/SVG icons');
 
 console.log('\n==================================================');
 console.log('SUMMARY: All canonical icon resolution tests passed!');
