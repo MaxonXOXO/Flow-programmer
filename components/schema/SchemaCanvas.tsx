@@ -16,6 +16,7 @@ import {
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { useFlowStore } from '@/store/userFlowStore'
+import { usePanelStore } from '@/store/usePanelStore'
 import { isBoardSchemaNode, generateDeterministicInstanceName } from '@/store/nodeIdentity'
 import { resolveCanonicalPackageId, instantiatePackageGraph } from '@/lib/packages/packageGraphInstantiator'
 import UnoNode from './UnoNode'
@@ -386,7 +387,11 @@ function SchemaCanvasInner() {
           )}
 
           <button
-            onClick={() => { setSelectedNode(menu.nodeId); setMenu(null) }}
+            onClick={() => {
+              setSelectedNode(menu.nodeId)
+              usePanelStore.getState().showPanel('properties')
+              setMenu(null)
+            }}
             style={{
               width: '100%',
               background: 'transparent',
