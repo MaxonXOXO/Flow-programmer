@@ -1,10 +1,9 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import TopBar from '@/components/editor/TopBar'
 import { useFlowStore } from '@/store/userFlowStore'
-import CodePanel from '@/components/editor/CodePanel'
 import ActivityBar from '@/components/editor/ActivityBar'
 import PreferencesModal from '@/components/settings/PreferencesModal'
 import DockviewWorkspace from '@/components/editor/DockviewWorkspace'
@@ -25,7 +24,6 @@ import {
 export default function EditorPage() {
   const { setProject } = useFlowStore()
   const router = useRouter()
-  const [codeOpen, setCodeOpen] = useState(false)
   const initSettings = useSettingsStore((s) => s.initSettings)
 
   useEffect(() => {
@@ -87,7 +85,7 @@ export default function EditorPage() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', width: '100vw', height: '100vh', background: 'var(--color-bg-base)' }}>
-      <TopBar onCodeOpen={() => setCodeOpen(true)} />
+      <TopBar onCodeOpen={() => usePanelStore.getState().openCodePanel()} />
       
       <div style={{ display: 'flex', flex: 1, overflow: 'hidden', minHeight: 0 }}>
         <ActivityBar />
@@ -262,7 +260,6 @@ export default function EditorPage() {
         </div>
       </div>
 
-      {codeOpen && <CodePanel onClose={() => setCodeOpen(false)} />}
       <PreferencesModal />
     </div>
   )
