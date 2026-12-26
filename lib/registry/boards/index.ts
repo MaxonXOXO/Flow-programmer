@@ -147,7 +147,7 @@ export function resolveHardwareContractDetailed(
     );
   }
 
-  if (!targetMcu) {
+  if (!targetMcu && target.id !== 'generic') {
     diagnostics.push(
       warningDiagnostic(
         'hardware',
