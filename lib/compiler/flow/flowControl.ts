@@ -1,4 +1,4 @@
-import { Node, Edge } from '@xyflow/react';
+import type { GraphNodeData, GraphEdgeData } from '../api/types';
 
 export type FlowControlDiagnosticCode =
   | 'UNSUPPORTED_IMPLICIT_FLOW_FANOUT'
@@ -47,15 +47,15 @@ export class FlowControlError extends Error {
  * Validates language-level flow control invariants on the expanded canonical graph.
  * Enforces explicit flow_split / flow_converge primitives and rejects arbitrary implicit fan-out/fan-in.
  */
-export function validateFlowControl(nodes: Node[], edges: Edge[]): FlowControlDiagnostic[] {
+export function validateFlowControl(nodes: GraphNodeData[], edges: GraphEdgeData[]): FlowControlDiagnostic[] {
   const diagnostics: FlowControlDiagnostic[] = [];
-  const nodeMap = new Map<string, Node>();
+  const nodeMap = new Map<string, GraphNodeData>();
   nodes.forEach(n => nodeMap.set(n.id, n));
 
   // Group outgoing edges by source node
-  const outgoingBySource = new Map<string, Edge[]>();
+  const outgoingBySource = new Map<string, GraphEdgeData[]>();
   // Group incoming edges by target node
-  const incomingByTarget = new Map<string, Edge[]>();
+  const incomingByTarget = new Map<string, GraphEdgeData[]>();
 
   for (const edge of edges) {
     if (!outgoingBySource.has(edge.source)) outgoingBySource.set(edge.source, []);
@@ -358,8 +358,8 @@ export function validateFlowControl(nodes: Node[], edges: Edge[]): FlowControlDi
  */
 export function findCommonConvergeNodeForTargets(
   targetIds: string[],
-  nodes: Node[],
-  edges: Edge[]
+  nodes: GraphNodeData[],
+  edges: GraphEdgeData[]
 ): string | undefined {
   if (targetIds.length === 0) return undefined;
 
@@ -431,8 +431,8 @@ export function findCommonConvergeNodeForTargets(
  */
 export function findCommonConvergeNode(
   splitNodeId: string,
-  nodes: Node[],
-  edges: Edge[]
+  nodes: GraphNodeData[],
+  edges: GraphEdgeData[]
 ): string | undefined {
   const outEdges = edges.filter(e => e.source === splitNodeId);
   const targetIds = outEdges.map(e => e.target).filter(Boolean);
