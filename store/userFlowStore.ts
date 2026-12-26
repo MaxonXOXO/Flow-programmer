@@ -5,7 +5,6 @@ import {
   Node, Edge, applyNodeChanges, applyEdgeChanges, 
   OnNodesChange, OnEdgesChange 
 } from '@xyflow/react'
-import { loadPackage, packageExists, validatePackage } from '../lib/packages/packageLoader'
 import { PackageGraphInstance } from '../lib/registry/components/types'
 import { getComponentPackage } from '../lib/registry/components'
 import { instantiatePackageGraph } from '../lib/packages/packageGraphInstantiator'
@@ -14,6 +13,75 @@ import { ProjectHardwareConfig } from '../lib/project/types'
 import { getBoard } from '../lib/registry/boards'
 import { getDefaultTargetForBoard } from '../lib/project/hardwareValidator'
 import { ensureCanonicalNodeIdentity, isBoardSchemaNode } from './nodeIdentity'
+
+function validatePackage(pkg: {
+  packagePins?: Record<string, { signal: string }>
+  outputs?: Record<string, { type: string }>
+  nodes?: Node[]
+}): Array<{ rule: string; message: string; nodeId?: string }> {
+  const errors: Array<{ rule: string; message: string; nodeId?: string }> = []
+  const packagePins = pkg.packagePins || {}
+  const outputs = pkg.outputs || {}
+  const nodes = pkg.nodes || []
+  const mappedOutputs = new Set<string>()
+
+  nodes.forEach((node: any) => {
+    const nodeType = node.data?.nodeType || node.type
+    const params = node.data?.params || {}
+
+    if (nodeType === 'return' && (!params.value || String(params.value).trim() === '')) {
+      errors.push({
+        rule: 'RETURN_WITHOUT_VALUE',
+        message: 'Return node must specify a return value.',
+        nodeId: node.id,
+      })
+    }
+
+    if (
+      nodeType === 'end' &&
+      (params.returnValue !== undefined ||
+        params.returnExpression !== undefined ||
+        params.outputValue !== undefined)
+    ) {
+      errors.push({
+        rule: 'END_WITH_RETURN_DATA',
+        message: 'End node represents flow termination and must not contain return data.',
+        nodeId: node.id,
+      })
+    }
+
+    Object.values(params).forEach((paramValue) => {
+      if (typeof paramValue === 'string' && paramValue.startsWith('$')) {
+        const pinName = paramValue.substring(1)
+        if (!packagePins[pinName]) {
+          errors.push({
+            rule: 'UNDECLARED_PIN_REFERENCE',
+            message: `Reference to undeclared package pin "${pinName}".`,
+            nodeId: node.id,
+          })
+        }
+      }
+    })
+
+    if (nodeType === 'return' && params.value && outputs[params.value]) {
+      mappedOutputs.add(params.value)
+    }
+    if (nodeType === 'assignment' && params.target && outputs[params.target]) {
+      mappedOutputs.add(params.target)
+    }
+  })
+
+  Object.keys(outputs).forEach((outName) => {
+    if (!mappedOutputs.has(outName)) {
+      errors.push({
+        rule: 'UNMAPPED_PACKAGE_OUTPUT',
+        message: `Package output "${outName}" is not mapped/assigned inside the flow.`,
+      })
+    }
+  })
+
+  return errors
+}
 
 export interface ProjectConfig {
   name: string
@@ -848,18 +916,41 @@ export const useFlowStore = create<FlowStore>((set, get) => ({
     const s = get()
     let pkg = s.componentPackages[packageId]
     if (!pkg) {
-      if (packageExists(packageId)) {
-        const loaded = loadPackage(packageId)
-        pkg = {
-          id: loaded.id,
-          name: loaded.name,
-          version: loaded.version,
-          packagePins: loaded.packagePins,
-          outputs: loaded.outputs,
-          nodes: loaded.nodes,
-          edges: loaded.edges,
-          validationErrors: loaded.validationErrors,
+      const canonical = getComponentPackage(packageId)
+      if (canonical) {
+        const packagePins: Record<string, { signal: string }> = {}
+        if (Array.isArray(canonical.pins)) {
+          for (const p of canonical.pins) {
+            if (p?.id) packagePins[p.id] = { signal: p.signal }
+          }
         }
+        const outputs: Record<string, { type: string }> = {}
+        if (Array.isArray(canonical.outputs)) {
+          for (const o of canonical.outputs) {
+            if (o?.id) outputs[o.id] = { type: o.type }
+          }
+        }
+        let nodes: Node[] = []
+        let edges: Edge[] = []
+        try {
+          const inst = instantiatePackageGraph({ packageId })
+          nodes = inst.nodes as Node[]
+          edges = inst.edges as Edge[]
+        } catch {
+          nodes = []
+          edges = []
+        }
+        pkg = {
+          id: canonical.metadata?.id || canonical.id || packageId,
+          name: canonical.metadata?.name || canonical.name || packageId,
+          version: (canonical.metadata as { version?: string } | undefined)?.version || '2.0',
+          packagePins,
+          outputs,
+          nodes,
+          edges,
+          validationErrors: [],
+        }
+        pkg.validationErrors = validatePackage(pkg)
       } else {
         pkg = {
           id: packageId,
