@@ -2,6 +2,7 @@ import type { ProgramNode } from '../ast/ast';
 import type { ResolvedDependencies } from '../dependencies/types';
 import type { LoweredIRProgram } from '../ir/types';
 import { BaseCppGenerator, TargetCodegenProfile } from './baseCppGenerator';
+import { validateLoweredIRCapabilities } from './capabilities';
 import type {
   BackendCapabilities,
   BackendContext,
@@ -36,13 +37,20 @@ export class ESP32ArduinoBackend extends BaseCppGenerator implements CompilerBac
       defaultIncludes: ['#include <Arduino.h>'],
       serialInitLine: '  Serial.begin(115200);',
       useEsp32PinNames: true,
-      useLedcForAnalogWrite: true,
       secondaryFileExtension: '.ino',
     };
   }
 
+  protected override emitAnalogWriteStatement(pin: string, val: string, pad: string): string {
+    return `${pad}ledcWrite(${pin}, ${val});`;
+  }
+
   public validate(_program: ProgramNode, _context: BackendContext): BackendDiagnostic[] {
     return [];
+  }
+
+  public validateIR(loweredIr: LoweredIRProgram, _context: BackendContext): BackendDiagnostic[] {
+    return validateLoweredIRCapabilities(loweredIr, this);
   }
 
   public generate(program: ProgramNode, context: BackendContext): GeneratedCode {
