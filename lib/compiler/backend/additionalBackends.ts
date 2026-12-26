@@ -2,6 +2,7 @@ import type { ProgramNode } from '../ast/ast';
 import type { ResolvedDependencies } from '../dependencies/types';
 import type { LoweredIRProgram } from '../ir/types';
 import { BaseCppGenerator, TargetCodegenProfile } from './baseCppGenerator';
+import { validateLoweredIRCapabilities } from './capabilities';
 import type {
   BackendCapabilities,
   BackendContext,
@@ -20,6 +21,10 @@ abstract class ProfiledCppBackend extends BaseCppGenerator implements CompilerBa
 
   public validate(_program: ProgramNode, _context: BackendContext): BackendDiagnostic[] {
     return [];
+  }
+
+  public validateIR(loweredIr: LoweredIRProgram, _context: BackendContext): BackendDiagnostic[] {
+    return validateLoweredIRCapabilities(loweredIr, this);
   }
 
   public generate(program: ProgramNode, context: BackendContext): GeneratedCode {
@@ -123,9 +128,89 @@ export class PicoSdkBackend extends ProfiledCppBackend {
       defaultIncludes: ['#include "pico/stdlib.h"'],
       serialInitLine: '  stdio_init_all();',
       useEsp32PinNames: true,
-      isPicoSdk: true,
       secondaryFileExtension: '.cpp',
     };
+  }
+
+  protected override emitEntrypoint(setups: string[], loopCode: string): string[] {
+    return [
+      '',
+      `int main() {`,
+      setups.join('\n'),
+      `  while (true) {`,
+      loopCode
+        ? loopCode
+            .split('\n')
+            .map((l) => `  ${l}`)
+            .join('\n')
+        : '    // Empty loop',
+      `  }`,
+      `  return 0;`,
+      `}`,
+    ];
+  }
+
+  protected override emitPinModeStatement(
+    pin: string,
+    mode: 'INPUT' | 'OUTPUT' | 'INPUT_PULLUP',
+    pad: string
+  ): string {
+    const dir = mode === 'OUTPUT' ? 'GPIO_OUT' : 'GPIO_IN';
+    const lines = [`${pad}gpio_init(${pin});`, `${pad}gpio_set_dir(${pin}, ${dir});`];
+    if (mode === 'INPUT_PULLUP') {
+      lines.push(`${pad}gpio_pull_up(${pin});`);
+    }
+    return lines.join('\n');
+  }
+
+  protected override emitDigitalWriteStatement(pin: string, val: string, pad: string): string {
+    const picoVal = val === 'HIGH' ? '1' : val === 'LOW' ? '0' : val;
+    return `${pad}gpio_put(${pin}, ${picoVal});`;
+  }
+
+  protected override emitAnalogWriteStatement(pin: string, val: string, pad: string): string {
+    return `${pad}pwm_set_gpio_level(${pin}, ${val});`;
+  }
+
+  protected override emitDelayStatement(dur: string, unit: 'ms' | 'us', pad: string): string {
+    return unit === 'us' ? `${pad}sleep_us(${dur});` : `${pad}sleep_ms(${dur});`;
+  }
+
+  protected override emitSerialPrintStatement(
+    renderedArgs: string[],
+    newline: boolean,
+    pad: string
+  ): string {
+    if (renderedArgs.length === 0) {
+      return newline ? `${pad}printf("\\n");` : '';
+    }
+    return renderedArgs
+      .map((arg, idx) => {
+        const isLast = idx === renderedArgs.length - 1;
+        const nl = isLast && newline ? '\\n' : '';
+        return `${pad}printf("%s${nl}", String(${arg}));`;
+      })
+      .join('\n');
+  }
+
+  protected override emitDigitalReadExpression(pin: string): string {
+    return `gpio_get(${pin})`;
+  }
+
+  protected override emitAnalogReadExpression(_pin: string): string {
+    return `adc_read()`;
+  }
+
+  protected override emitSerialReadIntExpression(): string {
+    return `getchar()`;
+  }
+
+  protected override emitAstCallExpression(callee: string, argsCode: string): string {
+    if (callee === 'delay') return `sleep_ms(${argsCode})`;
+    if (callee === 'delayMicroseconds') return `sleep_us(${argsCode})`;
+    if (callee === 'digitalRead') return `gpio_get(${argsCode})`;
+    if (callee === 'digitalWrite') return `gpio_put(${argsCode})`;
+    return `${callee}(${argsCode})`;
   }
 }
 
@@ -153,9 +238,9 @@ export class GenericCppBackend extends ProfiledCppBackend {
       targetId: this.targetId,
       platformLabel: 'Generic Universal Target',
       defaultIncludes: [],
-      serialInitLine: '  Serial.begin(9600);',
+      serialInitLine: '',
       useEsp32PinNames: true,
-      secondaryFileExtension: '.ino',
+      secondaryFileExtension: '.cpp',
     };
   }
 }
