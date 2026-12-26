@@ -19,10 +19,9 @@ import {
   warningDiagnostic,
 } from '../diagnostics';
 import { buildIR, lowerIRForTarget } from '../ir';
-import { ComponentExpanderError, expandComponentGraphs } from '../packages/componentExpander';
+import { ComponentExpanderError } from '../packages/componentExpander';
 import { PackageResolverError } from '../packages/packageResolver';
 import { FlowControlError, GraphToASTCompiler } from '../parser/graphParser';
-import { normalizeFlowGraph } from '../parser/nodeNormalizer';
 import { CompilerValidator } from '../validators/compilerValidator';
 import {
   CompileRequest,
@@ -104,65 +103,6 @@ function adaptSubflowOverrides(
   return overrides as Record<string, PackageGraphInstance>;
 }
 
-function expandForRelationshipAnalysis(
-  flowNodes: GraphNodeData[],
-  flowEdges: GraphEdgeData[],
-  schemaNodes: GraphNodeData[],
-  schemaEdges: GraphEdgeData[],
-  targetId: string,
-  subflowOverrides?: Record<string, PackageGraphInstance>
-): { nodes: GraphNodeData[]; edges: GraphEdgeData[] } {
-  const normalized = normalizeFlowGraph(
-    flowNodes.map(cloneGraphNode),
-    flowEdges.map(cloneGraphEdge)
-  );
-  const inputNodes = normalized.nodes.map(cloneGraphNode);
-  const inputEdges = normalized.edges.map(cloneGraphEdge);
-
-  const stashedPeripheralPkgIds = new Map<
-    string,
-    { dataPkg?: unknown; paramPkg?: unknown }
-  >();
-  for (const n of inputNodes) {
-    const nData = n.data as Record<string, any> | undefined;
-    if (nData?.nodeType === 'peripheral_op') {
-      const dataPkg = nData.packageId;
-      const paramPkg = nData.params?.packageId;
-      if (dataPkg !== undefined || paramPkg !== undefined) {
-        stashedPeripheralPkgIds.set(n.id, { dataPkg, paramPkg });
-        delete nData.packageId;
-        if (nData.params) delete nData.params.packageId;
-      }
-    }
-  }
-
-  const expanded = expandComponentGraphs(
-    inputNodes,
-    inputEdges,
-    schemaNodes.map(cloneGraphNode),
-    schemaEdges.map(cloneGraphEdge),
-    {
-      targetId: targetId as TargetId,
-      subflowOverrides,
-    }
-  );
-
-  const nodes = expanded.nodes.map(n => {
-    const stashed = stashedPeripheralPkgIds.get(n.id);
-    const nData = n.data as Record<string, any> | undefined;
-    if (stashed && nData) {
-      if (stashed.dataPkg !== undefined) nData.packageId = stashed.dataPkg;
-      if (stashed.paramPkg !== undefined) {
-        nData.params = (nData.params || {}) as Record<string, unknown>;
-        nData.params.packageId = stashed.paramPkg;
-      }
-    }
-    return n;
-  });
-
-  return { nodes, edges: expanded.edges };
-}
-
 /**
  * Stateless, deterministic ADR 001 compiler entrypoint.
  * Orchestrates:
@@ -232,8 +172,9 @@ export function compile(request: CompileRequest): CompileResult {
 
   // 2. Normalization, Component Expansion, Flow Control Validation, & Universal AST
   let ast: ProgramNode;
+  let astCompiler: GraphToASTCompiler;
   try {
-    const astCompiler = new GraphToASTCompiler(
+    astCompiler = new GraphToASTCompiler(
       flowNodes,
       flowEdges,
       subFlows,
@@ -287,26 +228,16 @@ export function compile(request: CompileRequest): CompileResult {
     };
   }
 
-  // 3. Program Relationship Model Analysis
+  // 3. Program Relationship Model Analysis (reuses expanded graph from Stage 2 — V-08)
   try {
-    const expandedForAnalysis = expandForRelationshipAnalysis(
-      flowNodes,
-      flowEdges,
-      schemaNodes,
-      schemaEdges,
-      hardware.targetId,
-      subflowOverrides
-    );
-    const normalizedSubFlows: Record<
-      string,
-      { nodes: GraphNodeData[]; edges: GraphEdgeData[] }
-    > = {};
-    for (const [sfId, sf] of Object.entries(subFlows)) {
-      normalizedSubFlows[sfId] = normalizeFlowGraph(sf.nodes, sf.edges);
-    }
+    const expandedGraph = astCompiler.getExpandedGraph() || {
+      nodes: flowNodes,
+      edges: flowEdges,
+    };
+    const normalizedSubFlows = astCompiler.getNormalizedSubFlows();
     const relationshipModel = buildProgramRelationshipModel(
-      expandedForAnalysis.nodes,
-      expandedForAnalysis.edges,
+      expandedGraph.nodes,
+      expandedGraph.edges,
       {
         program: ast,
         subFlows: normalizedSubFlows,
@@ -363,7 +294,17 @@ export function compile(request: CompileRequest): CompileResult {
     };
   }
 
-  if (backend.validate) {
+  if (backend.validateIR) {
+    const backendDiags = backend.validateIR(loweredIr, {
+      targetId: hardware.targetId,
+      boardId: hardware.boardId,
+      schemaNodes,
+      schemaEdges,
+    });
+    diagnostics.push(
+      ...backendDiags.map(d => fromBackendDiagnostic(d, 'BACKEND_VALIDATION_ERROR'))
+    );
+  } else if (backend.validate) {
     const backendDiags = backend.validate(ast, {
       targetId: hardware.targetId,
       boardId: hardware.boardId,
