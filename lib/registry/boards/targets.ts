@@ -75,9 +75,9 @@ export const TARGET_PICO_SDK: TargetDefinition = {
 export const TARGET_GENERIC: TargetDefinition = {
   id: 'generic',
   name: 'Generic Universal Target',
-  mcuId: 'atmega328p',
-  defaultCompiler: 'arduino_cpp',
-  supportedCompilers: ['arduino_cpp'],
+  mcuId: 'generic',
+  defaultCompiler: 'generic_cpp',
+  supportedCompilers: ['generic_cpp', 'arduino_cpp'],
   capabilities: ['gpio', 'adc', 'pwm'],
 };
 
