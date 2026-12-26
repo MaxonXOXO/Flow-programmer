@@ -11,7 +11,8 @@ export type DiagnosticStage =
   | 'ir'
   | 'lowering'
   | 'dependencies'
-  | 'backend';
+  | 'backend'
+  | 'reverse';
 
 export interface DiagnosticSource {
   nodeId?: string;
