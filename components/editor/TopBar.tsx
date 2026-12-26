@@ -9,6 +9,7 @@ import { buildCompileRequestFromState } from '@/store/compileRequest'
 import { getBoard } from '@/lib/registry/boards'
 import { exportProjectFromState, serializeProject, importProject, extractStoreState } from '@/lib/project/projectManager'
 import { useSettingsStore } from '@/store/useSettingsStore'
+import { usePanelStore } from '@/store/usePanelStore'
 import ArduinoIcon from '@/components/Customkit/ArduinoIcon'
 
 export default function TopBar({ onCodeOpen }: { onCodeOpen: () => void }) {
@@ -53,8 +54,16 @@ export default function TopBar({ onCodeOpen }: { onCodeOpen: () => void }) {
   // Keyboard shortcut listeners for Undo / Redo / Cut / Copy / Paste / Delete
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Don't trigger shortcuts if focus is inside an input or textarea
-      if (['INPUT', 'TEXTAREA', 'SELECT'].includes((e.target as HTMLElement)?.tagName)) {
+      // Don't trigger canvas shortcuts if focus is inside an input, contenteditable, or Monaco editor
+      const target = e.target as HTMLElement | null
+      const activeEl = document.activeElement as HTMLElement | null
+      if (
+        (target &&
+          (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) ||
+            target.isContentEditable ||
+            Boolean(target.closest?.('.monaco-editor')))) ||
+        Boolean(activeEl?.closest?.('.monaco-editor'))
+      ) {
         return
       }
 
@@ -223,7 +232,7 @@ export default function TopBar({ onCodeOpen }: { onCodeOpen: () => void }) {
     File: ['New Project', 'Open...', 'Save Project', 'Export Arduino C++', 'Preferences'],
     Edit: ['Undo', 'Redo', 'Cut', 'Copy', 'Paste', 'Delete Node'],
     Board: ['Change Platform...', 'Pin Configuration', 'Flash Firmware'],
-    View: ['Toggle Sidebar', 'Toggle Grid', 'Toggle Minimap', 'Toggle Properties', 'Reset Zoom'],
+    View: ['Toggle Sidebar', 'Toggle Grid', 'Toggle Minimap', 'Toggle Properties', 'Code & Build', 'Reset Layout', 'Reset Zoom'],
     Help: ['Getting Started', 'Keyboard Shortcuts', 'API Reference', 'About Flow Coder']
   }
 
@@ -248,6 +257,10 @@ export default function TopBar({ onCodeOpen }: { onCodeOpen: () => void }) {
       toggleMinimap()
     } else if (action === 'Toggle Properties') {
       toggleProperties()
+    } else if (action === 'Code & Build') {
+      usePanelStore.getState().openCodePanel()
+    } else if (action === 'Reset Layout') {
+      usePanelStore.getState().resetLayout()
     } else if (action === 'Undo') {
       undo()
     } else if (action === 'Redo') {
