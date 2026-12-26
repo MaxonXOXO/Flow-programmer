@@ -4,10 +4,8 @@ import { useEffect, useMemo, useState, useCallback } from 'react'
 import dynamic from 'next/dynamic'
 import { useFlowStore } from '@/store/userFlowStore'
 import { buildCompileRequestFromState } from '@/store/compileRequest'
-import { compile, type CompileResult } from '@/lib/compiler/api'
+import { compile, decompile, type CompileResult } from '@/lib/compiler/api'
 import type { CompilerDiagnostic } from '@/lib/compiler/diagnostics/types'
-import { CPPLexer, CPPParser } from '@/lib/ir/cppParser'
-import { IRToFlowLayout } from '@/lib/ir/layout'
 import {
   FileCode,
   FileJson,
@@ -16,16 +14,16 @@ import {
   Copy,
   Download,
   X,
-  Terminal,
-  Play,
   CheckCircle2,
   AlertCircle,
   AlertTriangle,
   Info,
-  RefreshCw,
   Package,
   Crosshair,
   Wrench,
+  PanelLeftClose,
+  PanelLeftOpen,
+  ArrowLeftRight,
 } from 'lucide-react'
 
 import ArduinoIcon from '@/components/Customkit/ArduinoIcon'
@@ -46,7 +44,7 @@ function getDiagnosticNodeId(diag: CompilerDiagnostic): string | undefined {
   return diag.source?.nodeId || diag.source?.componentId
 }
 
-export default function CodePanel({ onClose }: { onClose: () => void }) {
+export default function CodePanel({ onClose }: { onClose?: () => void }) {
   const {
     schemaNodes,
     schemaEdges,
@@ -57,20 +55,24 @@ export default function CodePanel({ onClose }: { onClose: () => void }) {
     project,
     setFlowNodes,
     setFlowEdges,
+    setSchemaNodes,
+    setSchemaEdges,
     focusNodeOnCanvas,
     openDocument,
     setActiveDocument,
   } = useFlowStore()
 
   const [compileResult, setCompileResult] = useState<CompileResult | null>(null)
+  const [reverseDiagnostics, setReverseDiagnostics] = useState<CompilerDiagnostic[]>([])
+  const [syncBanner, setSyncBanner] = useState<{ text: string; isError: boolean } | null>(null)
+  const [showFileTree, setShowFileTree] = useState(true)
   const [generatedSketch, setGeneratedSketch] = useState<{ main: string; files: Record<string, string> }>({
     main: '',
     files: {},
   })
   const [activeTab, setActiveTab] = useState<string>('ino')
-  const [bottomTab, setBottomTab] = useState<'diagnostics' | 'dependencies' | 'terminal'>('diagnostics')
-  const [verifyStatus, setVerifyStatus] = useState<'idle' | 'compiling' | 'success' | 'error'>('idle')
-  const [terminalLog, setTerminalLog] = useState<string[]>(['Flow-IDE Compiler Pipeline Ready.'])
+  const [bottomTab, setBottomTab] = useState<'diagnostics' | 'dependencies'>('diagnostics')
+  const [copied, setCopied] = useState(false)
 
   const boardId = project?.hardware?.boardId || project?.platform || ''
   const targetId = project?.hardware?.targetId || ''
@@ -91,6 +93,7 @@ export default function CodePanel({ onClose }: { onClose: () => void }) {
 
     const result = compile(request)
     setCompileResult(result)
+    setReverseDiagnostics([])
 
     if (result.generatedCode) {
       setGeneratedSketch({
@@ -101,37 +104,8 @@ export default function CodePanel({ onClose }: { onClose: () => void }) {
       setGeneratedSketch({ main: '', files: {} })
     }
 
-    const hw = result.hardware
-    const mcuName =
-      mcu?.name ||
-      (typeof boardDef?.mcu === 'string' ? boardDef.mcu : boardDef?.mcu?.name) ||
-      hw?.mcuId ||
-      'Unresolved MCU'
-
-    const errorCount = result.diagnostics.filter((d) => d.severity === 'error').length
-    const warningCount = result.diagnostics.filter((d) => d.severity === 'warning').length
-    const infoCount = result.diagnostics.filter((d) => d.severity === 'info').length
-
-    const logs: string[] = [
-      `Board: ${hw?.boardName || boardDef?.name || boardId || 'Unconfigured'} | MCU: ${mcuName} | Target: ${hw?.targetName || targetDef?.name || targetId || 'Unconfigured'}`,
-      `Compile finished (${result.success ? 'SUCCESS' : 'FAILED'}): ${errorCount} errors, ${warningCount} warnings, ${infoCount} info.`,
-    ]
-
-    result.diagnostics.forEach((diag) => {
-      const nodeTag = getDiagnosticNodeId(diag) ? ` [node: ${getDiagnosticNodeId(diag)}]` : ''
-      logs.push(`[${diag.severity.toUpperCase()}] [${diag.stage}:${diag.code}] ${diag.message}${nodeTag}`)
-    })
-
-    if (result.buildManifest) {
-      logs.push(
-        `[BUILD] Entrypoint: ${result.buildManifest.entrypoint} | Files: ${Object.keys(result.buildManifest.files).length} | Toolchain: ${result.buildManifest.toolchain.framework} (${result.buildManifest.toolchain.compiler})`
-      )
-    }
-
-    setTerminalLog(logs)
-    setVerifyStatus(result.success ? 'success' : 'error')
     return result
-  }, [project, flowNodes, flowEdges, schemaNodes, schemaEdges, subFlows, subflowInstances, boardDef, targetDef, mcu, boardId, targetId])
+  }, [project, flowNodes, flowEdges, schemaNodes, schemaEdges, subFlows, subflowInstances])
 
   useEffect(() => {
     const result = runCompile()
@@ -140,7 +114,10 @@ export default function CodePanel({ onClose }: { onClose: () => void }) {
     }
   }, [runCompile])
 
-  const diagnostics = compileResult?.diagnostics || []
+  const diagnostics = useMemo(
+    () => [...(compileResult?.diagnostics || []), ...reverseDiagnostics],
+    [compileResult, reverseDiagnostics]
+  )
   const errorCount = diagnostics.filter((d) => d.severity === 'error').length
   const warningCount = diagnostics.filter((d) => d.severity === 'warning').length
   const dependencies = compileResult?.dependencies
@@ -157,7 +134,7 @@ export default function CodePanel({ onClose }: { onClose: () => void }) {
         true
       )
       focusNodeOnCanvas(nodeId)
-      onClose()
+      onClose?.()
       return
     }
 
@@ -167,7 +144,7 @@ export default function CodePanel({ onClose }: { onClose: () => void }) {
         true
       )
       focusNodeOnCanvas(nodeId)
-      onClose()
+      onClose?.()
       return
     }
 
@@ -179,7 +156,7 @@ export default function CodePanel({ onClose }: { onClose: () => void }) {
           true
         )
         focusNodeOnCanvas(nodeId)
-        onClose()
+        onClose?.()
         return
       }
     }
@@ -189,40 +166,13 @@ export default function CodePanel({ onClose }: { onClose: () => void }) {
       if (inst?.nodes?.some((n) => n.id === nodeId)) {
         setActiveDocument(docId)
         focusNodeOnCanvas(nodeId)
-        onClose()
+        onClose?.()
         return
       }
     }
 
     focusNodeOnCanvas(nodeId)
-    onClose()
-  }
-
-  const handleSyncCodeToCanvas = () => {
-    try {
-      const lexer = new CPPLexer(generatedSketch.main)
-      const tokens = lexer.tokenize()
-      const parser = new CPPParser(tokens)
-      const program = parser.parse()
-
-      const layouter = new IRToFlowLayout()
-      const { nodes: newNodes, edges: newEdges } = layouter.convert(program)
-
-      setFlowNodes(newNodes)
-      setFlowEdges(newEdges)
-
-      setTerminalLog((prev) => [
-        ...prev,
-        '[SYS] Successfully parsed C++ code back to visual nodes and updated Logic Editor!',
-      ])
-      alert('Sync successful! Visual Logic Editor canvas has been updated.')
-    } catch (e: any) {
-      setTerminalLog((prev) => [
-        ...prev,
-        `[SYS ERROR] Reverse Parser failed: ${e.message}`,
-      ])
-      alert(`Reverse Parser Error: ${e.message}`)
-    }
+    onClose?.()
   }
 
   const getDiagramJson = () => {
@@ -316,22 +266,58 @@ export default function CodePanel({ onClose }: { onClose: () => void }) {
     a.click()
   }
 
-  const handleCopyToClipboard = () => {
-    const { content, filename } = resolveActiveFilePayload()
-    navigator.clipboard.writeText(content)
-    setTerminalLog((prev) => [...prev, `[SYS] Copied ${filename} contents to clipboard.`])
+  const handleSyncToCanvas = () => {
+    if (!generatedSketch.main.trim() || !boardId || !targetId) return
+    const result = decompile({
+      source: generatedSketch.main,
+      hardware: { boardId, targetId },
+    })
+    setReverseDiagnostics(result.diagnostics)
+    if (!result.success || !result.graph) {
+      setBottomTab('diagnostics')
+      setSyncBanner({ text: 'Sync failed — see Diagnostics', isError: true })
+      setTimeout(() => setSyncBanner(null), 3500)
+      return
+    }
+
+    setFlowNodes(result.graph.flow.nodes as any)
+    setFlowEdges(result.graph.flow.edges as any)
+    const syncedSchema = result.graph.schema.nodes.length > 1
+    if (syncedSchema) {
+      setSchemaNodes(result.graph.schema.nodes as any)
+      setSchemaEdges(result.graph.schema.edges as any)
+    }
+    const fnCount = Object.keys(result.graph.subFlows || {}).length
+    useFlowStore.setState({ subFlows: result.graph.subFlows as any })
+    if (result.diagnostics.length > 0) {
+      setBottomTab('diagnostics')
+    }
+    const parts = ['Flow']
+    if (syncedSchema) parts.push('Schema')
+    if (fnCount > 0) parts.push(`${fnCount} fn`)
+    setSyncBanner({
+      text: `Synced ${parts.join(' + ')}`,
+      isError: false,
+    })
+    setTimeout(() => setSyncBanner(null), 2500)
   }
 
-  const handleVerifyCode = () => {
-    setVerifyStatus('compiling')
-    runCompile()
+  const handleCopyToClipboard = () => {
+    const { content } = resolveActiveFilePayload()
+    navigator.clipboard.writeText(content)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 1500)
   }
 
   const headerBoardLabel =
     compileResult?.hardware?.boardName ||
     boardDef?.name ||
     boardId ||
-    'UNCONFIGURED'
+    'Unconfigured'
+  const showTargetSuffix =
+    Boolean(targetId) &&
+    targetId.toLowerCase() !== boardId.toLowerCase() &&
+    targetId.toLowerCase() !== headerBoardLabel.toLowerCase().replace(/\s+/g, '_')
 
   const editorTabs = [
     {
@@ -364,181 +350,140 @@ export default function CodePanel({ onClose }: { onClose: () => void }) {
   return (
     <div
       style={{
-        position: 'fixed',
-        inset: 0,
-        background: 'rgba(10,10,10,0.75)',
-        zIndex: 1000,
+        width: '100%',
+        height: '100%',
+        background: '#1a1a1a',
         display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        backdropFilter: 'blur(3px)',
+        flexDirection: 'column',
+        overflow: 'hidden',
       }}
     >
+      {/* Toolbar Header */}
       <div
         style={{
-          width: '84vw',
-          height: '86vh',
-          background: '#1a1a1a',
-          border: '1px solid var(--color-border)',
-          borderRadius: 8,
           display: 'flex',
-          flexDirection: 'column',
-          overflow: 'hidden',
-          boxShadow: '0 12px 48px rgba(0,0,0,0.8)',
+          alignItems: 'center',
+          padding: '8px 12px',
+          background: 'var(--color-bg-header)',
+          borderBottom: '1px solid var(--color-border)',
+          gap: 10,
+          userSelect: 'none',
+          flexShrink: 0,
         }}
       >
-        {/* Title Bar */}
-        <div
+        <button
+          type="button"
+          onClick={() => setShowFileTree((v) => !v)}
+          title={showFileTree ? 'Hide project files' : 'Show project files'}
           style={{
+            background: 'transparent',
+            border: '1px solid var(--color-border)',
+            color: 'var(--color-text-dim)',
+            padding: '4px',
+            borderRadius: 4,
+            cursor: 'pointer',
             display: 'flex',
             alignItems: 'center',
-            padding: '8px 12px',
-            background: 'var(--color-bg-header)',
-            borderBottom: '1px solid var(--color-border)',
-            gap: 12,
-            userSelect: 'none',
+            justifyContent: 'center',
           }}
         >
-          <div style={{ display: 'flex', gap: 6, marginRight: 4 }}>
-            <button
-              onClick={onClose}
-              style={{
-                width: 11,
-                height: 11,
-                borderRadius: '50%',
-                background: '#ff5f56',
-                border: 'none',
-                cursor: 'pointer',
-              }}
-            />
-            <div style={{ width: 11, height: 11, borderRadius: '50%', background: '#ffbd2e', border: 'none' }} />
-            <div style={{ width: 11, height: 11, borderRadius: '50%', background: '#27c93f', border: 'none' }} />
-          </div>
+          {showFileTree ? <PanelLeftClose className="w-3.5 h-3.5" /> : <PanelLeftOpen className="w-3.5 h-3.5" />}
+        </button>
+        <span style={{ fontSize: 11, color: 'var(--color-text-bright)', fontFamily: 'monospace' }}>
+          {project?.name || 'sketch_project'}
+        </span>
+        <span
+          style={{
+            fontSize: 10,
+            background: boardId ? 'rgba(0, 196, 180, 0.1)' : 'rgba(244, 63, 94, 0.12)',
+            border: `1px solid ${boardId ? 'rgba(0, 196, 180, 0.25)' : 'rgba(244, 63, 94, 0.35)'}`,
+            color: boardId ? '#00c4b4' : '#fb7185',
+            padding: '2px 7px',
+            borderRadius: 4,
+            fontFamily: 'monospace',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 5,
+          }}
+        >
+          {boardId.toLowerCase().includes('arduino') && <ArduinoIcon size={12} color="#00c4b4" />}
+          {headerBoardLabel}
+          {showTargetSuffix ? ` (${targetId})` : ''}
+        </span>
 
-          <span style={{ fontSize: 11, color: 'var(--color-text-dim)', fontWeight: 600 }}>
-            WORKSPACE IDE
-          </span>
-          <div style={{ width: 1, height: 14, background: 'var(--color-border)' }} />
-          <span style={{ fontSize: 11, color: 'var(--color-text-bright)', fontFamily: 'monospace' }}>
-            {project?.name || 'sketch_project'}
-          </span>
-          <span
+        <div style={{ flex: 1 }} />
+
+        {/* Real Action Buttons */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          {syncBanner && (
+            <span
+              style={{
+                fontSize: 10,
+                color: syncBanner.isError ? '#ef5f5f' : '#45b872',
+                fontFamily: 'monospace',
+                marginRight: 4,
+              }}
+            >
+              {syncBanner.text}
+            </span>
+          )}
+          <button
+            onClick={handleSyncToCanvas}
+            disabled={!generatedSketch.main.trim() || !boardId || !targetId}
+            title="Parse C++ into canonical IR and update Flow & Schema canvases"
             style={{
-              fontSize: 9,
-              background: boardId ? 'rgba(0, 196, 180, 0.1)' : 'rgba(244, 63, 94, 0.12)',
-              border: `1px solid ${boardId ? 'rgba(0, 196, 180, 0.25)' : 'rgba(244, 63, 94, 0.35)'}`,
-              color: boardId ? '#00c4b4' : '#fb7185',
-              padding: '2px 6px',
+              background: '#1d273a',
+              border: '1px solid #2b3e5a',
+              color: '#60a5fa',
+              fontSize: 11,
+              padding: '4px 9px',
               borderRadius: 4,
-              fontFamily: 'monospace',
-              display: 'inline-flex',
+              cursor: generatedSketch.main.trim() && boardId && targetId ? 'pointer' : 'not-allowed',
+              opacity: generatedSketch.main.trim() && boardId && targetId ? 1 : 0.5,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 4,
+              fontWeight: 600,
+            }}
+          >
+            <ArrowLeftRight className="w-3 h-3" /> Sync to Canvas
+          </button>
+          <button
+            onClick={handleCopyToClipboard}
+            style={{
+              background: 'transparent',
+              border: '1px solid var(--color-border)',
+              color: copied ? '#45b872' : 'var(--color-text-normal)',
+              fontSize: 11,
+              padding: '4px 8px',
+              borderRadius: 4,
+              cursor: 'pointer',
+              display: 'flex',
               alignItems: 'center',
               gap: 4,
             }}
           >
-            {boardId.toLowerCase().includes('arduino') && <ArduinoIcon size={12} color="#00c4b4" />}
-            {headerBoardLabel.toUpperCase()}
-          </span>
-
-          {targetId && (
-            <span
-              style={{
-                fontSize: 9,
-                background: 'rgba(59, 130, 246, 0.1)',
-                border: '1px solid rgba(59, 130, 246, 0.25)',
-                color: '#60a5fa',
-                padding: '2px 6px',
-                borderRadius: 4,
-                fontFamily: 'monospace',
-              }}
-            >
-              {targetId}
-            </span>
-          )}
-
-          <div style={{ flex: 1 }} />
-
-          {/* IDE Action Buttons */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <button
-              onClick={handleVerifyCode}
-              disabled={verifyStatus === 'compiling'}
-              style={{
-                background: '#23382b',
-                border: '1px solid #2d4c38',
-                color: '#45b872',
-                fontSize: 11,
-                padding: '4px 10px',
-                borderRadius: 4,
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 4,
-                fontWeight: 600,
-              }}
-            >
-              {verifyStatus === 'compiling' ? (
-                <RefreshCw className="w-3 h-3 animate-spin" />
-              ) : (
-                <Play className="w-3 h-3 fill-current" />
-              )}
-              Compile & Verify
-            </button>
-            <button
-              onClick={handleSyncCodeToCanvas}
-              disabled={!generatedSketch.main}
-              style={{
-                background: '#1d273a',
-                border: '1px solid #2b3e5a',
-                color: '#3d8bff',
-                fontSize: 11,
-                padding: '4px 10px',
-                borderRadius: 4,
-                cursor: generatedSketch.main ? 'pointer' : 'not-allowed',
-                opacity: generatedSketch.main ? 1 : 0.5,
-                display: 'flex',
-                alignItems: 'center',
-                gap: 4,
-                fontWeight: 600,
-              }}
-            >
-              <RefreshCw className="w-3 h-3" /> Sync to Canvas
-            </button>
-            <button
-              onClick={handleCopyToClipboard}
-              style={{
-                background: 'transparent',
-                border: '1px solid var(--color-border)',
-                color: 'var(--color-text-normal)',
-                fontSize: 11,
-                padding: '4px 8px',
-                borderRadius: 4,
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 4,
-              }}
-            >
-              <Copy className="w-3 h-3" /> Copy
-            </button>
-            <button
-              onClick={handleExport}
-              style={{
-                background: 'var(--color-accent)',
-                border: 'none',
-                color: '#151515',
-                fontSize: 11,
-                padding: '4px 10px',
-                borderRadius: 4,
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 4,
-                fontWeight: 700,
-              }}
-            >
-              <Download className="w-3 h-3 stroke-[2.5]" /> Download File
-            </button>
+            <Copy className="w-3 h-3" /> {copied ? 'Copied' : 'Copy'}
+          </button>
+          <button
+            onClick={handleExport}
+            style={{
+              background: 'var(--color-accent)',
+              border: 'none',
+              color: '#151515',
+              fontSize: 11,
+              padding: '4px 10px',
+              borderRadius: 4,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 4,
+              fontWeight: 700,
+            }}
+          >
+            <Download className="w-3 h-3 stroke-[2.5]" /> Download File
+          </button>
+          {onClose && (
             <button
               onClick={onClose}
               style={{
@@ -554,15 +499,18 @@ export default function CodePanel({ onClose }: { onClose: () => void }) {
             >
               <X className="w-4 h-4" />
             </button>
-          </div>
+          )}
         </div>
+      </div>
 
         {/* IDE Editor Shell Split */}
         <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
-          {/* IDE Explorer Sidebar */}
+          {/* IDE Explorer Sidebar (collapsible) */}
+          {showFileTree && (
           <div
             style={{
               width: 210,
+              flexShrink: 0,
               background: 'var(--color-bg-panel)',
               borderRight: '1px solid var(--color-border)',
               display: 'flex',
@@ -751,6 +699,7 @@ export default function CodePanel({ onClose }: { onClose: () => void }) {
               </button>
             </div>
           </div>
+          )}
 
           {/* Right Editor Area */}
           <div style={{ flex: 1, display: 'flex', flexDirection: 'column', background: '#1e1e1e', minWidth: 0 }}>
@@ -967,58 +916,18 @@ export default function CodePanel({ onClose }: { onClose: () => void }) {
                     <Package className="w-3.5 h-3.5 text-[#c084fc]" />
                     Dependencies & Manifest
                   </button>
-
-                  <button
-                    onClick={() => setBottomTab('terminal')}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 5,
-                      padding: '4px 10px',
-                      background: bottomTab === 'terminal' ? '#252525' : 'transparent',
-                      border: 'none',
-                      borderBottom:
-                        bottomTab === 'terminal' ? '2px solid var(--color-accent)' : '2px solid transparent',
-                      color: bottomTab === 'terminal' ? 'var(--color-text-bright)' : 'var(--color-text-dim)',
-                      cursor: 'pointer',
-                      fontSize: 10.5,
-                      fontWeight: 600,
-                    }}
-                  >
-                    <Terminal className="w-3.5 h-3.5" />
-                    Output Terminal
-                  </button>
                 </div>
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  {verifyStatus === 'success' && (
+                  {compileResult?.success && (
                     <span style={{ color: '#45b872', display: 'flex', alignItems: 'center', gap: 3, fontSize: 10 }}>
-                      <CheckCircle2 className="w-3 h-3" /> BUILD READY
+                      <CheckCircle2 className="w-3 h-3" /> IR & CODE READY
                     </span>
                   )}
-                  {verifyStatus === 'error' && (
+                  {compileResult && !compileResult.success && (
                     <span style={{ color: '#ef5f5f', display: 'flex', alignItems: 'center', gap: 3, fontSize: 10 }}>
-                      <AlertCircle className="w-3 h-3" /> BUILD FAILED
+                      <AlertCircle className="w-3 h-3" /> {errorCount} ERROR{errorCount === 1 ? '' : 'S'}
                     </span>
-                  )}
-                  {verifyStatus === 'compiling' && (
-                    <span style={{ color: 'var(--color-accent)', display: 'flex', alignItems: 'center', gap: 3, fontSize: 10 }}>
-                      <RefreshCw className="w-3 h-3 animate-spin" /> COMPILING...
-                    </span>
-                  )}
-                  {bottomTab === 'terminal' && (
-                    <button
-                      onClick={() => setTerminalLog(['Console cleared.'])}
-                      style={{
-                        background: 'transparent',
-                        border: 'none',
-                        color: 'var(--color-text-dim)',
-                        cursor: 'pointer',
-                        fontSize: 9.5,
-                      }}
-                    >
-                      Clear Log
-                    </button>
                   )}
                 </div>
               </div>
@@ -1237,34 +1146,10 @@ export default function CodePanel({ onClose }: { onClose: () => void }) {
                     </div>
                   </div>
                 )}
-
-                {bottomTab === 'terminal' && (
-                  <div style={{ color: '#aaa', lineHeight: 1.6 }}>
-                    {terminalLog.map((log, idx) => (
-                      <div
-                        key={idx}
-                        style={{
-                          color: log.startsWith('[ERROR]')
-                            ? '#ef5f5f'
-                            : log.startsWith('[WARNING]')
-                              ? '#f59e0b'
-                              : log.startsWith('[BUILD]')
-                                ? '#45b872'
-                                : log.startsWith('[SYS]')
-                                  ? 'var(--color-accent-blue)'
-                                  : '#aaa',
-                        }}
-                      >
-                        {log}
-                      </div>
-                    ))}
-                  </div>
-                )}
               </div>
             </div>
           </div>
         </div>
-      </div>
     </div>
   )
 }
