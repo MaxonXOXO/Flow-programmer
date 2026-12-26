@@ -59,4 +59,9 @@ export interface CompilerBackend {
     program: ProgramNode,
     context: BackendContext
   ): BackendDiagnostic[];
+
+  validateIR?(
+    loweredIr: LoweredIRProgram,
+    context: BackendContext
+  ): BackendDiagnostic[];
 }
