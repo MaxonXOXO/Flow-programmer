@@ -17,6 +17,7 @@ import type {
 } from '../ir/types';
 import { getComponentPackage } from '../../registry/components';
 import { dispatchPackageExecution, resolvePackageImplementation } from '../packages';
+import { emitPeripheralOp } from './peripheralEmitters';
 import type { BackendContext, GeneratedCode } from './types';
 
 export interface Connection {
@@ -34,8 +35,6 @@ export interface TargetCodegenProfile {
   defaultIncludes: string[];
   serialInitLine: string;
   useEsp32PinNames?: boolean;
-  isPicoSdk?: boolean;
-  useLedcForAnalogWrite?: boolean;
   secondaryFileExtension?: '.ino' | '.cpp';
 }
 
@@ -770,34 +769,7 @@ export abstract class BaseCppGenerator {
       sections.push('', `// Function Prototypes`, functionPrototypes.join('\n'));
     }
 
-    if (profile.isPicoSdk) {
-      sections.push(
-        '',
-        `int main() {`,
-        setups.join('\n'),
-        `  while (true) {`,
-        loopCode
-          ? loopCode
-              .split('\n')
-              .map((l) => `  ${l}`)
-              .join('\n')
-          : '    // Empty loop',
-        `  }`,
-        `  return 0;`,
-        `}`
-      );
-    } else {
-      sections.push(
-        '',
-        `void setup() {`,
-        setups.join('\n'),
-        `}`,
-        '',
-        `void loop() {`,
-        loopCode || '  // Empty loop',
-        `}`
-      );
-    }
+    sections.push(...this.emitEntrypoint(setups, loopCode));
 
     if (functionDefinitions.length > 0) {
       sections.push('', `// Function Definitions`, functionDefinitions.join('\n\n'));
@@ -807,6 +779,72 @@ export abstract class BaseCppGenerator {
       main: sections.join('\n'),
       files: functionFiles,
     };
+  }
+
+  // ─── Overridable Target Emitter Hooks (Arduino C++ defaults) ───────────────
+
+  protected emitEntrypoint(setups: string[], loopCode: string): string[] {
+    return [
+      '',
+      `void setup() {`,
+      setups.join('\n'),
+      `}`,
+      '',
+      `void loop() {`,
+      loopCode || '  // Empty loop',
+      `}`,
+    ];
+  }
+
+  protected emitPinModeStatement(
+    pin: string,
+    mode: 'INPUT' | 'OUTPUT' | 'INPUT_PULLUP',
+    pad: string
+  ): string {
+    return `${pad}pinMode(${pin}, ${mode});`;
+  }
+
+  protected emitDigitalWriteStatement(pin: string, val: string, pad: string): string {
+    return `${pad}digitalWrite(${pin}, ${val});`;
+  }
+
+  protected emitAnalogWriteStatement(pin: string, val: string, pad: string): string {
+    return `${pad}analogWrite(${pin}, ${val});`;
+  }
+
+  protected emitDelayStatement(dur: string, unit: 'ms' | 'us', pad: string): string {
+    return unit === 'us'
+      ? `${pad}delayMicroseconds(${dur});`
+      : `${pad}delay(${dur});`;
+  }
+
+  protected emitSerialPrintStatement(
+    renderedArgs: string[],
+    newline: boolean,
+    pad: string
+  ): string {
+    if (renderedArgs.length === 0) {
+      return newline ? `${pad}Serial.println();` : '';
+    }
+    return renderedArgs
+      .map((arg, idx) => {
+        const isLast = idx === renderedArgs.length - 1;
+        const fn = isLast && newline ? 'Serial.println' : 'Serial.print';
+        return `${pad}${fn}(${arg});`;
+      })
+      .join('\n');
+  }
+
+  protected emitDigitalReadExpression(pin: string): string {
+    return `digitalRead(${pin})`;
+  }
+
+  protected emitAnalogReadExpression(pin: string): string {
+    return `analogRead(${pin})`;
+  }
+
+  protected emitSerialReadIntExpression(): string {
+    return `Serial.parseInt()`;
   }
 
   // ─── IR Statement & Expression Emitters ────────────────────────────────────
@@ -850,144 +888,43 @@ export abstract class BaseCppGenerator {
 
       case 'PinMode': {
         const pin = this.formatPin(stmt.pin, Boolean(profile.useEsp32PinNames));
-        if (profile.isPicoSdk) {
-          const dir = stmt.mode === 'OUTPUT' ? 'GPIO_OUT' : 'GPIO_IN';
-          const lines = [
-            `${pad}gpio_init(${pin});`,
-            `${pad}gpio_set_dir(${pin}, ${dir});`,
-          ];
-          if (stmt.mode === 'INPUT_PULLUP') {
-            lines.push(`${pad}gpio_pull_up(${pin});`);
-          }
-          return lines.join('\n');
-        }
-        return `${pad}pinMode(${pin}, ${stmt.mode});`;
+        return this.emitPinModeStatement(pin, stmt.mode, pad);
       }
 
       case 'DigitalWrite': {
         const pin = this.formatPin(stmt.pin, Boolean(profile.useEsp32PinNames));
         const val = this.generateIRExpression(stmt.value, profile);
-        if (profile.isPicoSdk) {
-          const picoVal = val === 'HIGH' ? '1' : val === 'LOW' ? '0' : val;
-          return `${pad}gpio_put(${pin}, ${picoVal});`;
-        }
-        return `${pad}digitalWrite(${pin}, ${val});`;
+        return this.emitDigitalWriteStatement(pin, val, pad);
       }
 
       case 'AnalogWrite': {
         const pin = this.formatPin(stmt.pin, Boolean(profile.useEsp32PinNames));
         const val = this.generateIRExpression(stmt.value, profile);
-        if (profile.isPicoSdk) {
-          return `${pad}pwm_set_gpio_level(${pin}, ${val});`;
-        }
-        if (profile.useLedcForAnalogWrite) {
-          return `${pad}ledcWrite(${pin}, ${val});`;
-        }
-        return `${pad}analogWrite(${pin}, ${val});`;
+        return this.emitAnalogWriteStatement(pin, val, pad);
       }
 
       case 'Delay': {
         const dur = this.generateIRExpression(stmt.duration, profile);
-        if (profile.isPicoSdk) {
-          return stmt.unit === 'us' ? `${pad}sleep_us(${dur});` : `${pad}sleep_ms(${dur});`;
-        }
-        return stmt.unit === 'us'
-          ? `${pad}delayMicroseconds(${dur});`
-          : `${pad}delay(${dur});`;
+        return this.emitDelayStatement(dur, stmt.unit, pad);
       }
 
       case 'SerialPrint': {
-        if (profile.isPicoSdk) {
-          if (stmt.args.length === 0) {
-            return stmt.newline ? `${pad}printf("\\n");` : '';
-          }
-          const renderedArgs = stmt.args.map((a) => this.generateIRExpression(a, profile));
-          return renderedArgs
-            .map((arg, idx) => {
-              const isLast = idx === renderedArgs.length - 1;
-              const nl = isLast && stmt.newline ? '\\n' : '';
-              return `${pad}printf("%s${nl}", String(${arg}));`;
-            })
-            .join('\n');
-        }
-
-        if (stmt.args.length === 0) {
-          return stmt.newline ? `${pad}Serial.println();` : '';
-        }
-        return stmt.args
-          .map((arg, idx) => {
-            const isLast = idx === stmt.args.length - 1;
-            const fn = isLast && stmt.newline ? 'Serial.println' : 'Serial.print';
-            return `${pad}${fn}(${this.generateIRExpression(arg, profile)});`;
-          })
-          .join('\n');
+        const renderedArgs = stmt.args.map((a) => this.generateIRExpression(a, profile));
+        return this.emitSerialPrintStatement(renderedArgs, stmt.newline, pad);
       }
 
       case 'PeripheralOp': {
-        const argsCode = stmt.args
-          .map((a) => this.generateIRExpression(a, profile))
-          .join(', ');
-        const op = stmt.op;
+        const args = stmt.args.map((a) => this.generateIRExpression(a, profile));
         const inst = stmt.instanceName ? this.sanitizeIdentifier(stmt.instanceName) : '';
-
-        if (op === 'setCursor' && stmt.packageId === 'oled_display' && stmt.args.length === 3) {
-          const xExpr = this.generateIRExpression(stmt.args[0], profile);
-          const yExpr = this.generateIRExpression(stmt.args[1], profile);
-          const sizeExpr = this.generateIRExpression(stmt.args[2], profile);
-          return `${pad}${inst}.setTextSize(${sizeExpr});\n${pad}${inst}.setCursor(${xExpr}, ${yExpr});`;
-        }
-
-        if (op === 'uartWrite') {
-          return `${pad}${inst}.println(${argsCode || '""'});`;
-        }
-
-        if (op === 'rfWrite') {
-          return `${pad}{ String _rfTx = String(${argsCode || '""'}); ${inst}.stopListening(); ${inst}.write(_rfTx.c_str(), _rfTx.length() + 1); }`;
-        }
-
-        if (op === 'rfRead') {
-          if (stmt.assignTo) {
-            const readBlock = `${pad}{ char _rfRx[32] = {0}; ${inst}.startListening(); if (${inst}.available()) { ${inst}.read(&_rfRx, sizeof(_rfRx)); ${stmt.assignTo} = String(_rfRx); } }`;
-            if (declaredVars.has(stmt.assignTo)) {
-              return `${pad}${stmt.assignTo} = "";\n${readBlock}`;
-            }
-            declaredVars.add(stmt.assignTo);
-            return `${pad}String ${stmt.assignTo} = "";\n${readBlock}`;
-          }
-          return `${pad}{ char _rfRx[32] = {0}; ${inst}.startListening(); if (${inst}.available()) { ${inst}.read(&_rfRx, sizeof(_rfRx)); } }`;
-        }
-
-        if (op === 'drive' && stmt.packageId === 'dc_motor') {
-          return `${pad}// DC Motor (${inst}): drive(${argsCode}) — drive via L298N/L293D motor driver`;
-        }
-
-        let callExpr: string;
-        if (op === 'ledc_setup') {
-          callExpr = `ledcSetup(${argsCode})`;
-        } else if (op === 'ledc_attach') {
-          callExpr = `ledcAttachPin(${argsCode})`;
-        } else if (op === 'ledc_write') {
-          callExpr = `ledcWrite(${argsCode})`;
-        } else if (op === 'tone' || op === 'noTone') {
-          callExpr = `${op}(${argsCode})`;
-        } else if (op === 'uartRead') {
-          callExpr = `${inst}.readString()`;
-        } else if (op.includes('.')) {
-          callExpr = `${op}(${argsCode})`;
-        } else if (inst) {
-          callExpr = `${inst}.${op}(${argsCode})`;
-        } else {
-          callExpr = `${op}(${argsCode})`;
-        }
-
-        if (stmt.assignTo) {
-          if (declaredVars.has(stmt.assignTo)) {
-            return `${pad}${stmt.assignTo} = ${callExpr};`;
-          }
-          declaredVars.add(stmt.assignTo);
-          return `${pad}auto ${stmt.assignTo} = ${callExpr};`;
-        }
-        return `${pad}${callExpr};`;
+        return emitPeripheralOp({
+          packageId: stmt.packageId,
+          op: stmt.op,
+          instanceName: inst,
+          args,
+          assignTo: stmt.assignTo,
+          indent: pad,
+          declaredVars,
+        });
       }
 
       case 'If': {
@@ -1081,12 +1018,12 @@ export abstract class BaseCppGenerator {
 
       case 'DigitalRead': {
         const pin = this.formatPin(expr.pin, Boolean(profile.useEsp32PinNames));
-        return profile.isPicoSdk ? `gpio_get(${pin})` : `digitalRead(${pin})`;
+        return this.emitDigitalReadExpression(pin);
       }
 
       case 'AnalogRead': {
         const pin = this.formatPin(expr.pin, Boolean(profile.useEsp32PinNames));
-        return profile.isPicoSdk ? `adc_read()` : `analogRead(${pin})`;
+        return this.emitAnalogReadExpression(pin);
       }
 
       case 'PulseIn': {
@@ -1096,7 +1033,7 @@ export abstract class BaseCppGenerator {
       }
 
       case 'SerialReadInt':
-        return profile.isPicoSdk ? `getchar()` : `Serial.parseInt()`;
+        return this.emitSerialReadIntExpression();
 
       case 'Binary':
         return `(${this.generateIRExpression(expr.left, profile)} ${expr.op} ${this.generateIRExpression(expr.right, profile)})`;
@@ -1258,17 +1195,15 @@ export abstract class BaseCppGenerator {
         const argsCode = expr.arguments
           .map((arg) => this.generateExpression(arg, profile))
           .join(', ');
-        if (profile?.isPicoSdk) {
-          if (expr.callee === 'delay') return `sleep_ms(${argsCode})`;
-          if (expr.callee === 'delayMicroseconds') return `sleep_us(${argsCode})`;
-          if (expr.callee === 'digitalRead') return `gpio_get(${argsCode})`;
-          if (expr.callee === 'digitalWrite') return `gpio_put(${argsCode})`;
-        }
-        return `${expr.callee}(${argsCode})`;
+        return this.emitAstCallExpression(expr.callee, argsCode);
       }
 
       default:
         return '';
     }
+  }
+
+  protected emitAstCallExpression(callee: string, argsCode: string): string {
+    return `${callee}(${argsCode})`;
   }
 }
