@@ -1,4 +1,4 @@
-import type { Node } from '@xyflow/react';
+import type { GraphNodeData } from '../api/types';
 import type { CanonicalPrimitiveType } from '../packages/packageContract';
 
 // ─────────────────────────────────────────────────────────────────
@@ -92,7 +92,7 @@ export interface RelationshipNode {
   readonly ref: NodeRef;
   readonly id: string;
   readonly nodeType: CanonicalPrimitiveType | string;
-  readonly canonicalNode: Readonly<Node>;
+  readonly canonicalNode: Readonly<GraphNodeData>;
   readonly scope?: string;
   readonly metadata?: Readonly<Record<string, unknown>>;
 }
