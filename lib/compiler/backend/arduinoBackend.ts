@@ -2,6 +2,7 @@ import type { ProgramNode } from '../ast/ast';
 import type { ResolvedDependencies } from '../dependencies/types';
 import type { LoweredIRProgram } from '../ir/types';
 import { BaseCppGenerator, TargetCodegenProfile } from './baseCppGenerator';
+import { validateLoweredIRCapabilities } from './capabilities';
 import type {
   BackendCapabilities,
   BackendContext,
@@ -53,6 +54,10 @@ export class ArduinoCppBackend extends BaseCppGenerator implements CompilerBacke
 
   public validate(_program: ProgramNode, _context: BackendContext): BackendDiagnostic[] {
     return [];
+  }
+
+  public validateIR(loweredIr: LoweredIRProgram, _context: BackendContext): BackendDiagnostic[] {
+    return validateLoweredIRCapabilities(loweredIr, this);
   }
 
   public generate(program: ProgramNode, context: BackendContext): GeneratedCode {
