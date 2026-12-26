@@ -3,7 +3,7 @@
 //  Phase 2 — Component Package Architecture (Foundation)
 // ─────────────────────────────────────────────────────────────────
 
-import type { Node, Edge } from '@xyflow/react';
+import type { GraphNodeData, GraphEdgeData } from '../../compiler/api/types';
 
 // ─── Shared Primitives ───────────────────────────────────────────
 
@@ -180,6 +180,18 @@ export interface PackageGraphDefinition {
 }
 
 /**
+ * React-free positioned graph node contract compatible with React Flow `Node`
+ * and headless compiler `GraphNodeData`.
+ */
+export interface PositionedGraphNode {
+  id: string;
+  type?: string;
+  position: { x: number; y: number };
+  data: Record<string, any>;
+  [key: string]: any;
+}
+
+/**
  * An instantiated, independent editor graph instance created from a package graph template.
  */
 export interface PackageGraphInstance {
@@ -188,9 +200,9 @@ export interface PackageGraphInstance {
   /** Optional component instance identifier for instance-specific graphs */
   componentInstanceId?: string;
   /** Independent flow nodes */
-  nodes: Node[];
+  nodes: PositionedGraphNode[];
   /** Independent flow edges */
-  edges: Edge[];
+  edges: GraphEdgeData[];
   /** Preserved explicit entry node ID */
   entry: string;
   /** Preserved explicit exit node ID */
