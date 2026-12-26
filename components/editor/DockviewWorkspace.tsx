@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   DockviewReact,
   type DockviewApi,
@@ -9,22 +9,40 @@ import {
   type IDockviewPanelProps,
 } from 'dockview-react'
 import 'dockview/dist/styles/dockview.css'
-import { PictureInPicture2, PanelLeft } from 'lucide-react'
+import { ExternalLink, PictureInPicture2, PanelLeft } from 'lucide-react'
 
 import FlowCanvas from '@/components/editor/FlowCanvas'
 import SchemaCanvas from '@/components/schema/SchemaCanvas'
-import { InlineCodeEditor } from '@/components/editor/CodePanel'
+import CodePanel, { InlineCodeEditor } from '@/components/editor/CodePanel'
 import WorkspaceTabBar from '@/components/editor/WorkspaceTabBar'
 import Sidebar from '@/components/editor/Sidebar'
 import PropertiesPanel from '@/components/editor/PropertiesPanel'
 import { useFlowStore } from '@/store/userFlowStore'
 import {
   applyDefaultLayout,
+  DEFAULT_PANEL_WIDTHS,
+  parsePersistedDockviewLayout,
   restoreSidePanelWidths,
+  serializeDockviewLayout,
   STORAGE_KEY,
   usePanelStore,
+  type DockablePanelId,
   type PanelId,
 } from '@/store/usePanelStore'
+
+/**
+ * Single centralized bridge keeping `usePanelStore` and `useFlowStore`
+ * panel visibility flags aligned with Dockview's authoritative panel tree.
+ */
+function syncPanelVisibilityToStores(id: PanelId, isVisible: boolean) {
+  usePanelStore.getState().syncPanelVisibility(id, isVisible)
+  const flowState = useFlowStore.getState()
+  if (id === 'sidebar' && flowState.showSidebar !== isVisible) {
+    useFlowStore.setState({ showSidebar: isVisible })
+  } else if (id === 'properties' && flowState.showProperties !== isVisible) {
+    useFlowStore.setState({ showProperties: isVisible })
+  }
+}
 
 function getSidebarTitle(activeSidebarPanel: string): string {
   switch (activeSidebarPanel) {
@@ -82,53 +100,118 @@ function PropertiesPanelContent(_props: IDockviewPanelProps) {
   )
 }
 
+function CodePanelContent(_props: IDockviewPanelProps) {
+  return (
+    <div style={{ width: '100%', height: '100%', overflow: 'hidden' }}>
+      <CodePanel />
+    </div>
+  )
+}
+
 function RightHeaderActions(props: IDockviewHeaderActionsProps) {
+  const [locationType, setLocationType] = useState(
+    () => props.group.api.location.type
+  )
+
+  useEffect(() => {
+    setLocationType(props.group.api.location.type)
+    const sub = props.group.api.onDidLocationChange((event) => {
+      setLocationType(event.location.type)
+    })
+    return () => sub.dispose()
+  }, [props.group])
+
   const activePanelId = props.activePanel?.id
-  if (activePanelId !== 'sidebar' && activePanelId !== 'properties') {
+  if (
+    activePanelId !== 'sidebar' &&
+    activePanelId !== 'properties' &&
+    activePanelId !== 'code'
+  ) {
     return null
   }
-  const panelId = activePanelId as PanelId
-  const isFloating = props.group.api.location.type === 'floating'
+  const panelId = activePanelId as DockablePanelId
+  const isFloating = locationType === 'floating'
+  const isPopout = locationType === 'popout'
 
-  const handleClick = (e: React.MouseEvent) => {
+  const handleFloatToggle = (e: React.MouseEvent) => {
     e.stopPropagation()
+    e.preventDefault()
     const store = usePanelStore.getState()
     if (isFloating) {
-      store.dockPanel(panelId)
+      store.dockPanel(panelId, props.containerApi)
     } else {
-      store.floatPanel(panelId)
+      store.floatPanel(panelId, props.containerApi)
     }
   }
 
+  const handlePopout = (e: React.MouseEvent) => {
+    e.stopPropagation()
+    e.preventDefault()
+    usePanelStore.getState().popoutPanel(panelId, props.containerApi)
+  }
+
   return (
-    <div style={{ display: 'flex', alignItems: 'center', paddingRight: 4, height: '100%' }}>
-      <button
-        type="button"
-        onClick={handleClick}
-        title={isFloating ? 'Dock panel' : 'Float panel'}
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          width: 22,
-          height: 22,
-          borderRadius: 3,
-          border: 'none',
-          background: 'transparent',
-          color: 'var(--color-text-dim)',
-          cursor: 'pointer',
-        }}
-        onMouseEnter={(e) => {
-          e.currentTarget.style.background = 'rgba(255, 255, 255, 0.08)'
-          e.currentTarget.style.color = 'var(--color-text-bright)'
-        }}
-        onMouseLeave={(e) => {
-          e.currentTarget.style.background = 'transparent'
-          e.currentTarget.style.color = 'var(--color-text-dim)'
-        }}
-      >
-        {isFloating ? <PanelLeft className="w-3.5 h-3.5" /> : <PictureInPicture2 className="w-3.5 h-3.5" />}
-      </button>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 2, paddingRight: 4, height: '100%' }}>
+      {!isPopout && (
+        <>
+          <button
+            type="button"
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={handleFloatToggle}
+            title={isFloating ? 'Dock panel' : 'Float panel'}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              width: 22,
+              height: 22,
+              borderRadius: 3,
+              border: 'none',
+              background: 'transparent',
+              color: 'var(--color-text-dim)',
+              cursor: 'pointer',
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.background = 'rgba(255, 255, 255, 0.08)'
+              e.currentTarget.style.color = 'var(--color-text-bright)'
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.background = 'transparent'
+              e.currentTarget.style.color = 'var(--color-text-dim)'
+            }}
+          >
+            {isFloating ? <PanelLeft className="w-3.5 h-3.5" /> : <PictureInPicture2 className="w-3.5 h-3.5" />}
+          </button>
+          <button
+            type="button"
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={handlePopout}
+            title="Pop out to new window"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              width: 22,
+              height: 22,
+              borderRadius: 3,
+              border: 'none',
+              background: 'transparent',
+              color: 'var(--color-text-dim)',
+              cursor: 'pointer',
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.background = 'rgba(255, 255, 255, 0.08)'
+              e.currentTarget.style.color = 'var(--color-text-bright)'
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.background = 'transparent'
+              e.currentTarget.style.color = 'var(--color-text-dim)'
+            }}
+          >
+            <ExternalLink className="w-3.5 h-3.5" />
+          </button>
+        </>
+      )}
     </div>
   )
 }
@@ -137,67 +220,82 @@ const PANEL_COMPONENTS: Record<string, React.FunctionComponent<IDockviewPanelPro
   workspace: WorkspacePanelContent,
   sidebar: SidebarPanelContent,
   properties: PropertiesPanelContent,
+  code: CodePanelContent,
 }
 
 export default function DockviewWorkspace() {
   const activeSidebarPanel = useFlowStore((s) => s.activeSidebarPanel)
-  const disposablesRef = useRef<Array<{ dispose: () => void }>>([])
-  const apiRef = useRef<DockviewApi | null>(null)
+  const [dockApi, setDockApi] = useState<DockviewApi | null>(null)
+  const layoutInitializedRef = useRef(false)
   const isStructurallyMutatingRef = useRef(false)
 
   const onReady = useCallback((event: DockviewReadyEvent) => {
     const api = event.api
-    apiRef.current = api
+
+    if (!layoutInitializedRef.current) {
+      layoutInitializedRef.current = true
+      const initialSidebarTitle = getSidebarTitle(useFlowStore.getState().activeSidebarPanel)
+
+      let restored = false
+      try {
+        const persisted = parsePersistedDockviewLayout(localStorage.getItem(STORAGE_KEY))
+        if (persisted) {
+          api.fromJSON(persisted.layout)
+          if (api.getPanel('workspace')) {
+            restored = true
+            usePanelStore.getState().setPanelWidth('sidebar', persisted.panelWidths.sidebar)
+            usePanelStore.getState().setPanelWidth('properties', persisted.panelWidths.properties)
+            restoreSidePanelWidths(api, persisted.panelWidths)
+          }
+        }
+      } catch {
+        restored = false
+      }
+
+      if (!restored) {
+        applyDefaultLayout(api, initialSidebarTitle)
+        try {
+          localStorage.setItem(
+            STORAGE_KEY,
+            JSON.stringify(serializeDockviewLayout(api, DEFAULT_PANEL_WIDTHS))
+          )
+        } catch {
+          // Ignore quota / private-mode storage errors
+        }
+      }
+
+      // Seed stored widths from restored docked side panels
+      const wsGroupId = api.getPanel('workspace')?.group?.id
+      for (const id of ['sidebar', 'properties'] as PanelId[]) {
+        const panel = api.getPanel(id)
+        if (
+          panel?.group &&
+          panel.group.api.location.type === 'grid' &&
+          panel.group.id !== wsGroupId
+        ) {
+          const w = panel.group.api.width
+          if (w >= 180 && w <= 500) {
+            usePanelStore.getState().setPanelWidth(id, w)
+          }
+        }
+      }
+    }
+
     usePanelStore.getState().setApi(api)
+    setDockApi(api)
+  }, [])
 
-    const initialSidebarTitle = getSidebarTitle(useFlowStore.getState().activeSidebarPanel)
+  // React StrictMode-safe listener registration & API registration
+  useEffect(() => {
+    if (!dockApi) return
+    const api = dockApi
 
-    let restored = false
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY)
-      if (raw) {
-        const parsed = JSON.parse(raw)
-        api.fromJSON(parsed)
-        if (api.getPanel('workspace')) {
-          restored = true
-        }
-      }
-    } catch {
-      restored = false
-    }
-
-    if (!restored) {
-      applyDefaultLayout(api, initialSidebarTitle)
-    }
-
-    // Seed stored widths from restored docked side panels
-    const wsGroupId = api.getPanel('workspace')?.group?.id
-    for (const id of ['sidebar', 'properties'] as PanelId[]) {
-      const panel = api.getPanel(id)
-      if (
-        panel?.group &&
-        panel.group.api.location.type === 'grid' &&
-        panel.group.id !== wsGroupId
-      ) {
-        const w = panel.group.api.width
-        if (w >= 180 && w <= 500) {
-          usePanelStore.getState().setPanelWidth(id, w)
-        }
-      }
-    }
-
+    usePanelStore.getState().setApi(api)
     updateWorkspaceHeaderVisibility(api)
 
-    // Sync initial visibility into stores
     const syncVisibility = () => {
-      const sidebarVisible = Boolean(api.getPanel('sidebar'))
-      const propertiesVisible = Boolean(api.getPanel('properties'))
-      usePanelStore.getState().syncPanelVisibility('sidebar', sidebarVisible)
-      usePanelStore.getState().syncPanelVisibility('properties', propertiesVisible)
-      useFlowStore.setState({
-        showSidebar: sidebarVisible,
-        showProperties: propertiesVisible,
-      })
+      syncPanelVisibilityToStores('sidebar', Boolean(api.getPanel('sidebar')))
+      syncPanelVisibilityToStores('properties', Boolean(api.getPanel('properties')))
     }
     syncVisibility()
 
@@ -213,12 +311,9 @@ export default function DockviewWorkspace() {
 
     const d1 = api.onDidAddPanel((panel) => {
       if (panel.id === 'sidebar' || panel.id === 'properties') {
-        usePanelStore.getState().syncPanelVisibility(panel.id as PanelId, true)
+        syncPanelVisibilityToStores(panel.id as PanelId, true)
         if (panel.id === 'sidebar') {
-          useFlowStore.setState({ showSidebar: true })
           panel.api.setTitle(getSidebarTitle(useFlowStore.getState().activeSidebarPanel))
-        } else {
-          useFlowStore.setState({ showProperties: true })
         }
       }
       updateWorkspaceHeaderVisibility(api)
@@ -227,12 +322,8 @@ export default function DockviewWorkspace() {
 
     const d2 = api.onDidRemovePanel((panel) => {
       if (panel.id === 'sidebar' || panel.id === 'properties') {
-        usePanelStore.getState().syncPanelVisibility(panel.id as PanelId, false)
-        useFlowStore.setState(
-          panel.id === 'sidebar' ? { showSidebar: false } : { showProperties: false }
-        )
+        syncPanelVisibilityToStores(panel.id as PanelId, false)
       } else if (panel.id === 'workspace') {
-        // Keep primary center workspace alive
         const ws = api.addPanel({
           id: 'workspace',
           component: 'workspace',
@@ -271,33 +362,34 @@ export default function DockviewWorkspace() {
       }
 
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(api.toJSON()))
+        localStorage.setItem(
+          STORAGE_KEY,
+          JSON.stringify(serializeDockviewLayout(api, usePanelStore.getState().panelWidths))
+        )
       } catch {
         // Ignore quota / private-mode storage errors
       }
     })
 
-    disposablesRef.current = [d1, d2, d3, d4]
-  }, [])
+    return () => {
+      d1.dispose()
+      d2.dispose()
+      d3.dispose()
+      d4.dispose()
+      if (usePanelStore.getState().api === api) {
+        usePanelStore.getState().setApi(null)
+      }
+    }
+  }, [dockApi])
 
   // Keep sidebar tab title in sync with ActivityBar selection
   useEffect(() => {
     const title = getSidebarTitle(activeSidebarPanel)
-    const api = apiRef.current
-    const panel = api?.getPanel('sidebar')
+    const panel = dockApi?.getPanel('sidebar')
     if (panel) {
       panel.api.setTitle(title)
     }
-  }, [activeSidebarPanel])
-
-  useEffect(() => {
-    return () => {
-      disposablesRef.current.forEach((d) => d.dispose())
-      disposablesRef.current = []
-      usePanelStore.getState().setApi(null)
-      apiRef.current = null
-    }
-  }, [])
+  }, [activeSidebarPanel, dockApi])
 
   return (
     <div style={{ flex: 1, minWidth: 0, height: '100%', position: 'relative' }}>
