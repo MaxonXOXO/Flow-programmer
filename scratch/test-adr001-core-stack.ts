@@ -1372,6 +1372,313 @@ console.log('\n--- 9. Phase 1 Architecture Corrections (V-01 through V-05) ---')
   );
 }
 
+// ─────────────────────────────────────────────────────────────────
+// 10. Phase 2 Architecture Corrections (V-06, V-07, V-09, V-11)
+// ─────────────────────────────────────────────────────────────────
+console.log('\n--- 10. Phase 2 Architecture Corrections (V-06, V-07, V-09, V-11) ---');
+
+// V-06: PicoSdkBackend uses overridden emitter hooks cleanly (no isPicoSdk flag in BaseCppGenerator)
+{
+  const picoReq = createSimpleBlinkOrPwmRequest('raspberry_pi_pico', 'pico_sdk', 'GP25', false, 'Pico Hook Test');
+  picoReq.graph.flow.nodes.push({
+    id: 'delay_1',
+    type: 'baseNode',
+    data: { nodeType: 'delay', params: { duration: '500', unit: 'ms' } },
+    position: { x: 400, y: 0 },
+  });
+  picoReq.graph.flow.edges.push({
+    id: 'e2',
+    source: 'gpio_1',
+    target: 'delay_1',
+    sourceHandle: 'flow',
+    targetHandle: 'flow',
+  });
+  const picoBlink = compile(picoReq);
+  const picoCode = picoBlink.generatedCode?.main || '';
+  assert(
+    picoBlink.success === true &&
+      picoCode.includes('int main()') &&
+      picoCode.includes('gpio_init(') &&
+      picoCode.includes('gpio_put(') &&
+      picoCode.includes('sleep_ms('),
+    '10.1 [V-06]: PicoSdkBackend emits native int main/gpio_init/gpio_put/sleep_ms via backend hooks'
+  );
+
+  // Check BaseCppGenerator delegates PeripheralOp without package/target flags
+  const fs = require('fs');
+  const baseCppSrc = fs.readFileSync('lib/compiler/backend/baseCppGenerator.ts', 'utf8');
+  assert(
+    baseCppSrc.includes('emitPeripheralOp(') &&
+      !baseCppSrc.includes('isPicoSdk') &&
+      !baseCppSrc.includes('useLedcForAnalogWrite') &&
+      !baseCppSrc.includes("packageId === 'oled_display'") &&
+      !baseCppSrc.includes("packageId === 'dc_motor'"),
+    '10.2 [V-06]: BaseCppGenerator contains no isPicoSdk/useLedc/package-specific branches'
+  );
+}
+
+// V-07 & V-11: Zero @xyflow/react imports in lib/compiler/ and lib/registry/components/types.ts; legacy generator deleted
+{
+  const fs = require('fs');
+  const path = require('path');
+  const filesToScan: string[] = [];
+  const walk = (dir: string) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (entry.name.endsWith('.ts') || entry.name.endsWith('.tsx')) filesToScan.push(full);
+    }
+  };
+  walk('lib/compiler');
+  filesToScan.push(path.join('lib', 'registry', 'components', 'types.ts'));
+  const xyflowImports = filesToScan.filter((f) => fs.readFileSync(f, 'utf8').includes('@xyflow/react'));
+  assert(
+    xyflowImports.length === 0,
+    `10.3 [V-07]: zero @xyflow/react imports in compiler & package contracts (found: ${xyflowImports.join(', ') || 'none'})`
+  );
+  const shimPath = path.join('lib', 'compiler', 'generator', 'arduinoGenerator.ts');
+  const shimSrc = fs.existsSync(shimPath) ? fs.readFileSync(shimPath, 'utf8') : '';
+  const prodImporters: string[] = [];
+  const scanImporters = (dir: string) => {
+    if (!fs.existsSync(dir)) return;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (full.includes(path.join('lib', 'compiler', 'generator'))) continue;
+      if (entry.isDirectory()) scanImporters(full);
+      else if (entry.name.endsWith('.ts') || entry.name.endsWith('.tsx')) {
+        if (fs.readFileSync(full, 'utf8').includes('arduinoGenerator')) {
+          prodImporters.push(full);
+        }
+      }
+    }
+  };
+  ['app', 'components', 'store', 'lib'].forEach(scanImporters);
+  assert(
+    shimSrc.includes('@deprecated') &&
+      !shimSrc.includes('@xyflow/react') &&
+      shimSrc.includes("resolveBackendForTarget('arduino_uno')") &&
+      prodImporters.length === 0,
+    `10.4 [V-11]: legacy arduinoGenerator.ts is a React-free @deprecated shim unused in production (importers: ${prodImporters.join(', ') || 'none'})`
+  );
+}
+
+// V-09: backend.validateIR() enforces backend capabilities on lowered IR
+{
+  const { getBackend } = require('../lib/compiler/backend');
+  const picoBackend = getBackend('pico_sdk');
+  const espBackend = getBackend('esp32_arduino');
+  const unoHwV09 = resolveHardwareContractDetailed('arduino_uno', 'arduino_uno').hardware!;
+  const mockIr = buildIR({ kind: 'Program', body: [] }, unoHwV09, [], []);
+  const unloweredToneIr = {
+    ir: mockIr,
+    targetId: 'pico_sdk',
+    targetCapabilities: ['gpio'],
+    loweredSetup: [],
+    loweredLoop: [
+      {
+        kind: 'PeripheralOp' as const,
+        instanceName: 'bz',
+        packageId: 'buzzer',
+        op: 'tone',
+        args: [
+          { kind: 'Literal' as const, value: 8, valueType: 'int' as const },
+          { kind: 'Literal' as const, value: 1000, valueType: 'int' as const },
+        ],
+      },
+    ],
+    loweredFunctions: [],
+    diagnostics: [],
+  };
+  const picoToneDiags = picoBackend.validateIR(unloweredToneIr, { targetId: 'pico_sdk' });
+  assert(
+    picoToneDiags.length > 0 && picoToneDiags.some((d: any) => d.message.includes('tone')),
+    '10.5a [V-09]: PicoSdkBackend.validateIR rejects unlowered tone op'
+  );
+
+  const loweredLedcIr = {
+    ir: mockIr,
+    targetId: 'esp32_arduino',
+    targetCapabilities: ['gpio', 'ledc_pwm'],
+    loweredSetup: [],
+    loweredLoop: [
+      {
+        kind: 'Expr' as const,
+        expression: {
+          kind: 'Call' as const,
+          callee: 'ledcWrite',
+          args: [
+            { kind: 'Literal' as const, value: 0, valueType: 'int' as const },
+            { kind: 'Literal' as const, value: 128, valueType: 'int' as const },
+          ],
+        },
+      },
+    ],
+    loweredFunctions: [],
+    diagnostics: [],
+  };
+  const espLedcDiags = espBackend.validateIR(loweredLedcIr, { targetId: 'esp32_arduino' });
+  assert(
+    espLedcDiags.length === 0,
+    '10.5b [V-09]: ESP32ArduinoBackend.validateIR accepts lowered ledcWrite'
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────
+// 11. Phase 3 Pipeline Quality, Dockview Persistence & Hardening
+//     (V-08, V-13, V-14, V-15, V-16)
+// ─────────────────────────────────────────────────────────────────
+console.log('\n--- 11. Phase 3 Architecture Corrections (V-08, V-13, V-14, V-15, V-16) ---');
+
+// 11.1 [V-08]: compile.ts reuses GraphToASTCompiler's expanded graph instead of double expansion
+{
+  const fs = require('fs');
+  const compileSrc = fs.readFileSync('lib/compiler/api/compile.ts', 'utf8');
+  const { GraphToASTCompiler } = require('../lib/compiler/parser/graphParser');
+  assert(
+    !compileSrc.includes('expandForRelationshipAnalysis') &&
+      typeof GraphToASTCompiler.prototype.getExpandedGraph === 'function' &&
+      typeof GraphToASTCompiler.prototype.getNormalizedSubFlows === 'function',
+    '11.1 [V-08]: compile.ts reuses GraphToASTCompiler expanded graph (no double expandComponentGraphs)'
+  );
+}
+
+// 11.2 [V-13]: dead parallel legacy loader lib/packages/packageLoader.ts is deleted
+{
+  const fs = require('fs');
+  const path = require('path');
+  assert(
+    !fs.existsSync(path.join('lib', 'packages', 'packageLoader.ts')),
+    '11.2 [V-13]: legacy lib/packages/packageLoader.ts is deleted'
+  );
+}
+
+// 11.3 [V-14]: Dockview layout persistence is versioned and strictly validated
+{
+  const {
+    LAYOUT_SCHEMA_VERSION,
+    parsePersistedDockviewLayout,
+  } = require('../store/usePanelStore');
+  const validPayload = JSON.stringify({
+    version: LAYOUT_SCHEMA_VERSION,
+    layout: {
+      grid: { root: {}, width: 1200, height: 800, orientation: 'HORIZONTAL' },
+      panels: {
+        workspace: { id: 'workspace', contentComponent: 'workspace' },
+        sidebar: { id: 'sidebar', contentComponent: 'sidebar' },
+      },
+    },
+    panelWidths: { sidebar: 999, properties: 100 },
+  });
+  const parsedValid = parsePersistedDockviewLayout(validPayload);
+  assert(
+    parsePersistedDockviewLayout(null) === null &&
+      parsePersistedDockviewLayout('{bad json') === null &&
+      parsePersistedDockviewLayout(JSON.stringify({ grid: {}, panels: { workspace: { contentComponent: 'workspace' } } })) === null &&
+      parsePersistedDockviewLayout(JSON.stringify({ version: LAYOUT_SCHEMA_VERSION, layout: { grid: {}, panels: { sidebar: { contentComponent: 'sidebar' } } } })) === null &&
+      parsePersistedDockviewLayout(JSON.stringify({ version: LAYOUT_SCHEMA_VERSION, layout: { grid: {}, panels: { workspace: { contentComponent: 'workspace' }, bogus: { contentComponent: 'evil' } } } })) === null &&
+      parsedValid !== null &&
+      parsedValid.panelWidths.sidebar === 500 &&
+      parsedValid.panelWidths.properties === 180,
+    '11.3 [V-14]: parsePersistedDockviewLayout rejects invalid/v1/corrupted layouts and clamps valid v2 widths'
+  );
+}
+
+// 11.4 [V-15]: TARGET_GENERIC & GenericCppBackend have no hidden AVR / Arduino boilerplate defaults
+{
+  const { TARGET_GENERIC } = require('../lib/registry/boards/targets');
+  const genericCompile = compile(createSimpleBlinkOrPwmRequest('stm32_bluepill', 'generic', 'PC13', false, 'Generic Clean'));
+  assert(
+    TARGET_GENERIC.mcuId !== 'atmega328p' &&
+      TARGET_GENERIC.defaultCompiler !== 'arduino_cpp' &&
+      genericCompile.success === true &&
+      !genericCompile.generatedCode?.main.includes('Serial.begin(9600)'),
+    '11.4 [V-15]: TARGET_GENERIC has no hidden atmega328p/arduino_cpp default and emits no Serial.begin(9600)'
+  );
+}
+
+// 11.5 [V-16]: Duplicate explicit instanceName emits IR_DUPLICATE_INSTANCE_NAME and fails compile()
+{
+  const dupRes = compile({
+    project: { id: 'v16_dup', name: 'v16_dup', version: 2, hardware: { boardId: 'arduino_uno', targetId: 'arduino_uno' } },
+    graph: {
+      schema: {
+        nodes: [
+          { id: 'board', type: 'boardNode', data: { boardId: 'arduino_uno' }, position: { x: 0, y: 0 } },
+          { id: 'led_a', type: 'componentNode', data: { packageId: 'led', componentInstanceId: 'led_a', instanceName: 'dup_led' }, position: { x: 200, y: 0 } },
+          { id: 'led_b', type: 'componentNode', data: { packageId: 'led', componentInstanceId: 'led_b', instanceName: 'dup_led' }, position: { x: 200, y: 120 } },
+        ],
+        edges: [
+          { id: 'e1', source: 'board', target: 'led_a', sourceHandle: 'D8', targetHandle: 'anode' },
+          { id: 'e2', source: 'board', target: 'led_b', sourceHandle: 'D9', targetHandle: 'anode' },
+        ],
+      },
+      flow: {
+        nodes: [
+          { id: 'start_1', type: 'baseNode', data: { nodeType: 'start' }, position: { x: 0, y: 0 } },
+        ],
+        edges: [],
+      },
+    },
+  });
+  assert(
+    dupRes.success === false &&
+      dupRes.diagnostics.some((d) => d.code === 'IR_DUPLICATE_INSTANCE_NAME'),
+    '11.5 [V-16]: duplicate explicit instanceName fails compile() with IR_DUPLICATE_INSTANCE_NAME'
+  );
+}
+
+// 11.6: Auto-generated UI timestamp node IDs never leak into generated C++ variable/instance names
+{
+  const tsRes = compile({
+    project: { id: 'ts_clean', name: 'ts_clean', version: 2, hardware: { boardId: 'arduino_uno', targetId: 'arduino_uno' } },
+    graph: {
+      schema: {
+        nodes: [
+          { id: 'board', type: 'boardNode', data: { boardId: 'arduino_uno' }, position: { x: 0, y: 0 } },
+          { id: 'comp-1798301854645', type: 'componentNode', data: { packageId: 'ultrasonic_hcsr04' }, position: { x: 200, y: 0 } },
+        ],
+        edges: [
+          { id: 'e1', source: 'board', target: 'comp-1798301854645', sourceHandle: 'D11', targetHandle: 'trig' },
+          { id: 'e2', source: 'board', target: 'comp-1798301854645', sourceHandle: 'D10', targetHandle: 'echo' },
+        ],
+      },
+      flow: {
+        nodes: [
+          { id: 'start_1', type: 'baseNode', data: { nodeType: 'start' }, position: { x: 0, y: 0 } },
+          { id: 'node-1798301854645', type: 'componentNode', data: { nodeType: 'component', packageId: 'ultrasonic_hcsr04', params: { packageId: 'ultrasonic_hcsr04', target: 'distance1' } }, position: { x: 180, y: 0 } },
+          { id: 'node-1798301859999', type: 'componentNode', data: { nodeType: 'component', packageId: 'ultrasonic_hcsr04', params: { packageId: 'ultrasonic_hcsr04', target: 'distance2' } }, position: { x: 360, y: 0 } },
+        ],
+        edges: [
+          { id: 'fe1', source: 'start_1', target: 'node-1798301854645', sourceHandle: 'flow', targetHandle: 'flow' },
+          { id: 'fe2', source: 'node-1798301854645', target: 'node-1798301859999', sourceHandle: 'flow', targetHandle: 'flow' },
+        ],
+      },
+    },
+  });
+  const tsCode = tsRes.generatedCode?.main || '';
+  assert(
+    tsRes.success === true &&
+      tsCode.includes('ultrasonic_hcsr04_duration') &&
+      tsCode.includes('ultrasonic_hcsr04_2_duration') &&
+      !tsCode.includes('1798301854645') &&
+      !tsCode.includes('1798301859999') &&
+      !tsCode.includes('node_179') &&
+      !tsCode.includes('comp_179'),
+    '11.6: auto-generated timestamp IDs produce clean ultrasonic_hcsr04_duration / ultrasonic_hcsr04_2_duration with zero timestamp leakage'
+  );
+}
+
+// 11.7 [V-12]: Legacy cppParser.ts and layout.ts are retired (replaced by canonical lib/compiler/reverse)
+{
+  const fs = require('fs');
+  const path = require('path');
+  assert(
+    !fs.existsSync(path.join('lib', 'ir', 'cppParser.ts')) &&
+      !fs.existsSync(path.join('lib', 'ir', 'layout.ts')),
+    '11.7 [V-12]: legacy lib/ir/cppParser.ts and lib/ir/layout.ts are deleted'
+  );
+}
+
 console.log('\n==================================================');
 console.log(`SUMMARY: ${passed} passed, ${failed} failed`);
 console.log('==================================================\n');
