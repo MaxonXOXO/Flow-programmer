@@ -1,4 +1,4 @@
-import { CompilerBackend, BackendDiagnostic } from './types';
+import { CompilerBackend } from './types';
 import { ArduinoCppBackend } from './arduinoBackend';
 import { ESP32ArduinoBackend } from './esp32Backend';
 import {
@@ -7,7 +7,8 @@ import {
   PicoSdkBackend,
   STM32ArduinoBackend,
 } from './additionalBackends';
-import { ProgramNode, StatementNode, ExpressionNode, ProgramStatementNode } from '../ast/ast';
+
+export { validateBackendCapabilities, validateLoweredIRCapabilities } from './capabilities';
 
 class BackendRegistry {
   private backends: Map<string, CompilerBackend> = new Map();
@@ -106,89 +107,4 @@ export function resolveBackendForTarget(targetId: string): CompilerBackend {
 
 export function getAllBackends(): CompilerBackend[] {
   return backendRegistry.getAllBackends();
-}
-
-/**
- * Validates whether the AST program uses operations supported by the backend capabilities.
- */
-export function validateBackendCapabilities(program: ProgramNode, backend: CompilerBackend): BackendDiagnostic[] {
-  const diagnostics: BackendDiagnostic[] = [];
-  const caps = backend.capabilities;
-
-  function checkExpression(expr: ExpressionNode): void {
-    if (!expr) return;
-    if (expr.kind === 'CallExpression') {
-      const callee = expr.callee.toLowerCase();
-      if (callee === 'analogwrite' && caps.analogWrite === false) {
-        diagnostics.push({
-          severity: 'error',
-          message: `Target '${backend.targetId}' does not support AST operation 'analogWrite'. Use target-specific PWM/DAC primitive instead.`
-        });
-      } else if (callee === 'pulsein' && caps.pulseIn === false) {
-        diagnostics.push({
-          severity: 'error',
-          message: `Target '${backend.targetId}' does not support AST operation 'pulseIn'.`
-        });
-      } else if (callee === 'tone' && caps.tone === false) {
-        diagnostics.push({
-          severity: 'error',
-          message: `Target '${backend.targetId}' does not support AST operation 'tone'.`
-        });
-      }
-      expr.arguments.forEach(checkExpression);
-    } else if (expr.kind === 'BinaryExpression') {
-      checkExpression(expr.left);
-      checkExpression(expr.right);
-    } else if (expr.kind === 'UnaryExpression') {
-      checkExpression(expr.argument);
-    }
-  }
-
-  function checkProgramStatement(stmt: ProgramStatementNode): void {
-    if (!stmt) return;
-    if (stmt.kind === 'FunctionDeclaration') {
-      stmt.body.body.forEach(checkStatement);
-      return;
-    }
-    checkStatement(stmt);
-  }
-
-  function checkStatement(stmt: StatementNode): void {
-    if (!stmt) return;
-    switch (stmt.kind) {
-      case 'BlockStatement':
-        stmt.body.forEach(checkStatement);
-        break;
-      case 'VariableDeclaration':
-        checkExpression(stmt.value);
-        break;
-      case 'Assignment':
-        checkExpression(stmt.value);
-        break;
-      case 'IfStatement':
-        checkExpression(stmt.condition);
-        stmt.consequent.body.forEach(checkStatement);
-        if (stmt.alternate) stmt.alternate.body.forEach(checkStatement);
-        break;
-      case 'ForLoop':
-        checkExpression(stmt.init.value);
-        checkExpression(stmt.condition);
-        if ('kind' in stmt.update && stmt.update.kind === 'Assignment') {
-          checkExpression(stmt.update.value);
-        } else {
-          checkExpression(stmt.update as ExpressionNode);
-        }
-        stmt.body.body.forEach(checkStatement);
-        break;
-      case 'ReturnStatement':
-        if (stmt.value) checkExpression(stmt.value);
-        break;
-      case 'ExpressionStatement':
-        checkExpression(stmt.expression);
-        break;
-    }
-  }
-
-  program.body.forEach(checkProgramStatement);
-  return diagnostics;
 }
