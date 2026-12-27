@@ -137,10 +137,53 @@ function isIRExpression(expr: ExpressionNode | IRExpression): expr is IRExpressi
   );
 }
 
+export interface SimPinState {
+  pin: string;
+  mode: 'INPUT' | 'OUTPUT' | 'INPUT_PULLUP';
+  value: number;
+  kind: 'digital' | 'analog';
+  lastUpdatedStep: number;
+}
+
+export interface SimLogEntry {
+  id: number;
+  step: number;
+  source: 'serial' | 'pin' | 'peripheral' | 'system' | 'error';
+  message: string;
+  timestamp: number;
+}
+
+export interface SimSnapshot {
+  running: boolean;
+  phase: 'setup' | 'loop';
+  stepCount: number;
+  cycleCount: number;
+  currentNodeId: string | null;
+  variables: Record<string, any>;
+  pinStates: Record<string, SimPinState>;
+  hardwareStates: Record<string, Record<string, any>>;
+  logs: SimLogEntry[];
+}
+
+export interface LoadProgramOptions {
+  continuousLoop?: boolean;
+}
+
 export class SimulationEngine {
   private callStack: StackFrame[] = [];
   private globals: Record<string, any> = {};
   private consoleLogs: string[] = [];
+  private structuredLogs: SimLogEntry[] = [];
+  private nextLogId = 1;
+  private pinStates: Record<string, SimPinState> = {};
+  private serialInputQueue: string[] = [];
+  private continuousLoop = false;
+  private loopStatementsCache: Array<StatementNode | IRStatement> = [];
+  private phase: 'setup' | 'loop' = 'setup';
+  private stepCount = 0;
+  private cycleCount = 0;
+  private lastNodeId: string | null = null;
+  private lastFrameVariables: Record<string, any> = {};
   private hardwareStates: Record<string, any> = {};
   private instanceIdIndex: Record<string, string> = {};
   private packageIdIndex: Record<string, string[]> = {};
@@ -150,11 +193,23 @@ export class SimulationEngine {
 
   public loadProgram(
     program: ProgramNode | IRProgram | LoweredIRProgram,
-    schemaNodes: GraphNodeData[] = []
+    schemaNodes: GraphNodeData[] = [],
+    options: LoadProgramOptions = {}
   ): void {
     this.callStack = [];
     this.globals = {};
     this.consoleLogs = [];
+    this.structuredLogs = [];
+    this.nextLogId = 1;
+    this.pinStates = {};
+    this.serialInputQueue = [];
+    this.continuousLoop = Boolean(options.continuousLoop);
+    this.loopStatementsCache = [];
+    this.phase = 'setup';
+    this.stepCount = 0;
+    this.cycleCount = 0;
+    this.lastNodeId = null;
+    this.lastFrameVariables = {};
     this.hardwareStates = {};
     this.instanceIdIndex = {};
     this.packageIdIndex = {};
@@ -225,6 +280,8 @@ export class SimulationEngine {
       (stmt): stmt is StatementNode => stmt.kind !== 'FunctionDeclaration'
     );
 
+    this.loopStatementsCache = [...loopStatements];
+    this.phase = 'loop';
     this.callStack.push({
       functionName: 'loop',
       variables: {},
@@ -250,13 +307,37 @@ export class SimulationEngine {
       this.seedHardwareComponent(canonicalKey, comp.instanceId, comp.packageId, comp.params || {});
     }
 
-    const combinedStatements: IRStatement[] = [...setup, ...loop];
-    this.callStack.push({
-      functionName: 'loop',
-      variables: {},
-      statements: combinedStatements,
-      currentStatementIndex: 0,
-    });
+    for (const binding of ir.pinBindings || []) {
+      if (binding.boardPin && !this.pinStates[binding.boardPin]) {
+        this.pinStates[binding.boardPin] = {
+          pin: binding.boardPin,
+          mode: 'OUTPUT',
+          value: 0,
+          kind: 'digital',
+          lastUpdatedStep: 0,
+        };
+      }
+    }
+
+    this.loopStatementsCache = [...loop];
+
+    if (setup.length > 0) {
+      this.phase = 'setup';
+      this.callStack.push({
+        functionName: 'setup',
+        variables: {},
+        statements: [...setup],
+        currentStatementIndex: 0,
+      });
+    } else {
+      this.phase = 'loop';
+      this.callStack.push({
+        functionName: 'loop',
+        variables: {},
+        statements: [...loop],
+        currentStatementIndex: 0,
+      });
+    }
   }
 
   private seedHardwareComponent(
@@ -307,12 +388,118 @@ export class SimulationEngine {
 
   public getVariables(): Record<string, any> {
     const currentFrame = this.getCurrentFrame();
-    if (!currentFrame) return this.globals;
+    if (!currentFrame) return { ...this.globals, ...this.lastFrameVariables };
     return { ...this.globals, ...currentFrame.variables };
   }
 
   public getConsoleLogs(): string[] {
     return this.consoleLogs;
+  }
+
+  public getStructuredLogs(): SimLogEntry[] {
+    return [...this.structuredLogs];
+  }
+
+  public clearLogs(): void {
+    this.consoleLogs = [];
+    this.structuredLogs = [];
+  }
+
+  public getPinStates(): Record<string, SimPinState> {
+    const out: Record<string, SimPinState> = {};
+    for (const [k, v] of Object.entries(this.pinStates)) {
+      out[k] = { ...v };
+    }
+    return out;
+  }
+
+  public setPinInput(pin: string, value: number, kind: 'digital' | 'analog' = 'digital'): void {
+    if (!pin) return;
+    const normalized =
+      kind === 'digital'
+        ? Number(value) ? 1 : 0
+        : Math.max(0, Math.min(1023, Math.round(Number(value) || 0)));
+    const existing = this.pinStates[pin];
+    this.pinStates[pin] = {
+      pin,
+      mode: existing?.mode === 'INPUT_PULLUP' ? 'INPUT_PULLUP' : 'INPUT',
+      value: normalized,
+      kind,
+      lastUpdatedStep: this.stepCount,
+    };
+  }
+
+  public pushSerialInput(line: string): void {
+    this.serialInputQueue.push(String(line));
+    this.pushStructuredLog('system', `[TX] ${line}`);
+  }
+
+  public getAllHardwareStates(): Record<string, Record<string, any>> {
+    const out: Record<string, Record<string, any>> = {};
+    for (const [k, v] of Object.entries(this.hardwareStates)) {
+      out[k] = {
+        ...v,
+        ...(Array.isArray(v?.lines) ? { lines: [...v.lines] } : {}),
+      };
+    }
+    return out;
+  }
+
+  public getSnapshot(): SimSnapshot {
+    return {
+      running: this.isRunning,
+      phase: this.phase,
+      stepCount: this.stepCount,
+      cycleCount: this.cycleCount,
+      currentNodeId: this.lastNodeId,
+      variables: this.getVariables(),
+      pinStates: this.getPinStates(),
+      hardwareStates: this.getAllHardwareStates(),
+      logs: this.getStructuredLogs(),
+    };
+  }
+
+  private pushStructuredLog(
+    source: SimLogEntry['source'],
+    message: string
+  ): void {
+    this.structuredLogs.push({
+      id: this.nextLogId++,
+      step: this.stepCount,
+      source,
+      message,
+      timestamp: Date.now(),
+    });
+    if (this.structuredLogs.length > 500) {
+      this.structuredLogs.splice(0, this.structuredLogs.length - 500);
+    }
+  }
+
+  private handleFrameExhausted(poppedName?: string): boolean {
+    if (this.callStack.length > 0) return true;
+    if (poppedName === 'setup' && this.loopStatementsCache.length > 0) {
+      this.phase = 'loop';
+      this.callStack.push({
+        functionName: 'loop',
+        variables: {},
+        statements: [...this.loopStatementsCache],
+        currentStatementIndex: 0,
+      });
+      return true;
+    }
+    if (poppedName === 'loop' && this.continuousLoop && this.loopStatementsCache.length > 0) {
+      this.cycleCount++;
+      this.phase = 'loop';
+      this.callStack.push({
+        functionName: 'loop',
+        variables: {},
+        statements: [...this.loopStatementsCache],
+        currentStatementIndex: 0,
+      });
+      return true;
+    }
+    this.isRunning = false;
+    return false;
   }
 
   public setHardwareMockValue(canonicalKeyOrId: string, key: string, value: any): void {
@@ -363,9 +550,10 @@ export class SimulationEngine {
     }
 
     if (frame.currentStatementIndex >= frame.statements.length) {
+      const poppedName = frame.functionName;
       this.popFrameAndSync();
-      if (this.callStack.length === 0) {
-        this.isRunning = false;
+      if (!this.handleFrameExhausted(poppedName)) {
+        this.lastNodeId = null;
         return { currentNodeId: null, done: true };
       }
       return this.step();
@@ -373,8 +561,10 @@ export class SimulationEngine {
 
     const stmt = frame.statements[frame.currentStatementIndex];
     frame.currentStatementIndex++;
+    this.stepCount++;
 
     const nodeId = stmt.nodeId || null;
+    this.lastNodeId = nodeId;
 
     try {
       if (isIRStatement(stmt)) {
@@ -382,7 +572,9 @@ export class SimulationEngine {
       }
       return this.stepASTStatement(stmt, frame, nodeId);
     } catch (e: any) {
-      return { currentNodeId: nodeId, done: false, error: e?.message || String(e) };
+      const errMsg = e?.message || String(e);
+      this.pushStructuredLog('error', `[Error] ${errMsg}`);
+      return { currentNodeId: nodeId, done: false, error: errMsg };
     }
   }
 
@@ -418,20 +610,55 @@ export class SimulationEngine {
         return { currentNodeId: nodeId, done: false };
       }
 
-      case 'PinMode':
+      case 'PinMode': {
+        const existing = this.pinStates[stmt.pin];
+        const defaultValue =
+          existing?.value !== undefined
+            ? existing.value
+            : stmt.mode === 'INPUT_PULLUP'
+              ? 1
+              : 0;
+        this.pinStates[stmt.pin] = {
+          pin: stmt.pin,
+          mode: stmt.mode,
+          value: defaultValue,
+          kind: existing?.kind || 'digital',
+          lastUpdatedStep: this.stepCount,
+        };
         return { currentNodeId: nodeId, done: false };
+      }
 
       case 'DigitalWrite': {
         const val = this.evaluateIR(stmt.value, frame.variables);
+        const normalized = val === true || val === 'HIGH' || Number(val) > 0 ? 1 : 0;
+        const existing = this.pinStates[stmt.pin];
+        this.pinStates[stmt.pin] = {
+          pin: stmt.pin,
+          mode: existing?.mode || 'OUTPUT',
+          value: normalized,
+          kind: 'digital',
+          lastUpdatedStep: this.stepCount,
+        };
         const logMsg = `[MCU Pin] Pin ${stmt.pin} set to ${val}`;
         this.consoleLogs.push(logMsg);
+        this.pushStructuredLog('pin', logMsg);
         return { currentNodeId: nodeId, done: false, log: logMsg };
       }
 
       case 'AnalogWrite': {
         const val = this.evaluateIR(stmt.value, frame.variables);
+        const clamped = Math.max(0, Math.min(255, Math.round(Number(val) || 0)));
+        const existing = this.pinStates[stmt.pin];
+        this.pinStates[stmt.pin] = {
+          pin: stmt.pin,
+          mode: existing?.mode || 'OUTPUT',
+          value: clamped,
+          kind: 'analog',
+          lastUpdatedStep: this.stepCount,
+        };
         const logMsg = `[MCU PWM] Pin ${stmt.pin} duty set to ${val}`;
         this.consoleLogs.push(logMsg);
+        this.pushStructuredLog('pin', logMsg);
         return { currentNodeId: nodeId, done: false, log: logMsg };
       }
 
@@ -445,6 +672,7 @@ export class SimulationEngine {
         const rendered = stmt.args.map((a) => String(this.evaluateIR(a, frame.variables))).join(' ');
         const logMsg = `[Serial Monitor] ${rendered}`;
         this.consoleLogs.push(logMsg);
+        this.pushStructuredLog('serial', logMsg);
         return { currentNodeId: nodeId, done: false, log: logMsg };
       }
 
@@ -478,6 +706,7 @@ export class SimulationEngine {
           frame.variables[stmt.assignTo] = resultVal;
         }
         this.consoleLogs.push(outLog);
+        this.pushStructuredLog('peripheral', outLog);
         return { currentNodeId: nodeId, done: false, log: outLog };
       }
 
@@ -696,6 +925,7 @@ export class SimulationEngine {
 
           if (outLog) {
             this.consoleLogs.push(outLog);
+            this.pushStructuredLog('peripheral', outLog);
           }
           return { currentNodeId: nodeId, done: false, log: outLog };
         }
@@ -710,6 +940,7 @@ export class SimulationEngine {
             const val = this.evaluate(expr.arguments[0], frame.variables);
             const logMsg = `[Serial Monitor] ${val}`;
             this.consoleLogs.push(logMsg);
+            this.pushStructuredLog('serial', logMsg);
             return { currentNodeId: nodeId, done: false, log: logMsg };
           }
 
@@ -724,10 +955,20 @@ export class SimulationEngine {
           }
 
           if (expr.callee === 'digitalWrite') {
-            const pin = this.evaluate(expr.arguments[0], frame.variables);
+            const pin = String(this.evaluate(expr.arguments[0], frame.variables));
             const val = this.evaluate(expr.arguments[1], frame.variables);
+            const normalized = val === true || val === 'HIGH' || Number(val) > 0 ? 1 : 0;
+            const existing = this.pinStates[pin];
+            this.pinStates[pin] = {
+              pin,
+              mode: existing?.mode || 'OUTPUT',
+              value: normalized,
+              kind: 'digital',
+              lastUpdatedStep: this.stepCount,
+            };
             const logMsg = `[MCU Pin] Pin ${pin} set to ${val}`;
             this.consoleLogs.push(logMsg);
+            this.pushStructuredLog('pin', logMsg);
             return { currentNodeId: nodeId, done: false, log: logMsg };
           }
         }
@@ -769,20 +1010,26 @@ export class SimulationEngine {
         return this.step();
       }
 
+      const poppedName = frame.functionName;
       this.popFrameAndSync();
-      if (this.callStack.length === 0) {
-        this.isRunning = false;
+      if (!this.handleFrameExhausted(poppedName)) {
+        this.lastNodeId = null;
         return { currentNodeId: null, done: true };
       }
       return this.step();
     } catch (e: any) {
-      return { currentNodeId: null, done: false, error: e?.message || String(e) };
+      const errMsg = e?.message || String(e);
+      this.pushStructuredLog('error', `[Error] ${errMsg}`);
+      return { currentNodeId: null, done: false, error: errMsg };
     }
   }
 
   private popFrameAndSync(): void {
     const popped = this.callStack.pop();
     if (!popped) return;
+    if (this.callStack.length === 0 && popped.functionName === 'loop') {
+      this.lastFrameVariables = { ...popped.variables };
+    }
     if (popped.functionName === 'if_true' || popped.functionName === 'if_false' || popped.functionName === 'loop_body' || popped.functionName === 'for_loop') {
       const parent = this.getCurrentFrame();
       if (parent) {
@@ -842,14 +1089,42 @@ export class SimulationEngine {
         if (expr.name in variables) return variables[expr.name];
         if (expr.name in this.globals) return this.globals[expr.name];
         throw new Error(`Undeclared identifier reference: "${expr.name}"`);
-      case 'DigitalRead':
-        return 0;
-      case 'AnalogRead':
-        return 512;
+      case 'DigitalRead': {
+        const existing = this.pinStates[expr.pin];
+        if (!existing) {
+          this.pinStates[expr.pin] = {
+            pin: expr.pin,
+            mode: 'INPUT',
+            value: 0,
+            kind: 'digital',
+            lastUpdatedStep: this.stepCount,
+          };
+          return 0;
+        }
+        return existing.value ? 1 : 0;
+      }
+      case 'AnalogRead': {
+        const existing = this.pinStates[expr.pin];
+        if (!existing) {
+          this.pinStates[expr.pin] = {
+            pin: expr.pin,
+            mode: 'INPUT',
+            value: 512,
+            kind: 'analog',
+            lastUpdatedStep: this.stepCount,
+          };
+          return 512;
+        }
+        return Number(existing.value) || 0;
+      }
       case 'PulseIn':
         return 1000;
-      case 'SerialReadInt':
-        return 0;
+      case 'SerialReadInt': {
+        const raw = this.serialInputQueue.shift();
+        if (raw === undefined) return 0;
+        const parsed = parseInt(raw, 10);
+        return Number.isNaN(parsed) ? 0 : parsed;
+      }
       case 'Binary':
         return this.applyBinaryOp(
           expr.op,
@@ -863,7 +1138,24 @@ export class SimulationEngine {
         throw new Error(`Unsupported unary operator "${expr.op}"`);
       }
       case 'Call':
-        if (expr.callee === 'analogRead') return 512;
+        if (expr.callee === 'analogRead') {
+          const pinArg = expr.args[0] ? String(this.evaluateIR(expr.args[0], variables)) : '';
+          if (pinArg) {
+            const existing = this.pinStates[pinArg];
+            if (!existing) {
+              this.pinStates[pinArg] = {
+                pin: pinArg,
+                mode: 'INPUT',
+                value: 512,
+                kind: 'analog',
+                lastUpdatedStep: this.stepCount,
+              };
+              return 512;
+            }
+            return Number(existing.value) || 0;
+          }
+          return 512;
+        }
         return 0;
     }
   }
@@ -898,6 +1190,10 @@ export class SimulationEngine {
 
       case 'CallExpression':
         if (expr.callee === 'analogRead') {
+          const pinArg = expr.arguments[0] ? String(this.evaluate(expr.arguments[0], variables)) : '';
+          if (pinArg && this.pinStates[pinArg]) {
+            return Number(this.pinStates[pinArg].value) || 0;
+          }
           return 512;
         }
         return 0;
