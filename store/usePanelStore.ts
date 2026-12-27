@@ -4,7 +4,7 @@ import { create } from 'zustand'
 import type { DockviewApi, SerializedDockview } from 'dockview-react'
 
 export type PanelId = 'sidebar' | 'properties'
-export type DockablePanelId = PanelId | 'code'
+export type DockablePanelId = PanelId | 'code' | 'simulation'
 
 export const STORAGE_KEY = 'flow-ide-dockview-layout-v1'
 export const LAYOUT_SCHEMA_VERSION = 2
@@ -15,7 +15,7 @@ export interface PersistedDockviewLayout {
   panelWidths: Record<PanelId, number>
 }
 
-const VALID_PANEL_COMPONENTS = new Set(['workspace', 'sidebar', 'properties', 'code'])
+const VALID_PANEL_COMPONENTS = new Set(['workspace', 'sidebar', 'properties', 'code', 'simulation'])
 
 export interface PanelMeta {
   id: PanelId
@@ -176,6 +176,7 @@ interface PanelStore {
   dockPanel: (id: DockablePanelId, apiOverride?: DockviewApi) => void
   popoutPanel: (id: DockablePanelId, apiOverride?: DockviewApi) => void
   openCodePanel: () => void
+  openSimulationPanel: () => void
   resetLayout: () => void
 }
 
@@ -289,6 +290,17 @@ export const usePanelStore = create<PanelStore>((set, get) => ({
         x: Math.max(24, Math.round((vw - width) / 2)),
         y: Math.max(40, Math.round((vh - height) / 2)),
       })
+    } else if (id === 'simulation') {
+      const vw = typeof window !== 'undefined' ? window.innerWidth : 1280
+      const vh = typeof window !== 'undefined' ? window.innerHeight : 800
+      const width = Math.min(760, Math.round(vw * 0.55))
+      const height = Math.min(680, Math.round(vh * 0.8))
+      activeApi.addFloatingGroup(panel, {
+        width,
+        height,
+        x: Math.max(24, Math.round(vw - width - 48)),
+        y: Math.max(48, Math.round((vh - height) / 2)),
+      })
     } else {
       const width = Math.max(panelWidths[id], 240)
       const x =
@@ -315,7 +327,7 @@ export const usePanelStore = create<PanelStore>((set, get) => ({
     if (!panel) return
     if (panel.group?.api.location.type !== 'floating') return
     const wsGroup = activeApi.getPanel('workspace')?.group
-    if (id === 'code') {
+    if (id === 'code' || id === 'simulation') {
       if (wsGroup) {
         panel.api.moveTo({ group: wsGroup, position: 'right' })
       }
@@ -349,8 +361,8 @@ export const usePanelStore = create<PanelStore>((set, get) => ({
     void activeApi.addPopoutGroup(panel, {
       popoutUrl: '/popout.html',
       position: {
-        width: id === 'code' ? 1080 : 420,
-        height: 700,
+        width: id === 'code' ? 1080 : id === 'simulation' ? 680 : 420,
+        height: id === 'simulation' ? 680 : 700,
         left: 100,
         top: 80,
       },
@@ -372,6 +384,24 @@ export const usePanelStore = create<PanelStore>((set, get) => ({
       minimumWidth: 420,
     })
     get().floatPanel('code', api)
+    panel.api.setActive()
+  },
+
+  openSimulationPanel: () => {
+    const { api } = get()
+    if (!api) return
+    const existing = api.getPanel('simulation')
+    if (existing) {
+      existing.api.setActive()
+      return
+    }
+    const panel = api.addPanel({
+      id: 'simulation',
+      component: 'simulation',
+      title: 'Simulation Panel',
+      minimumWidth: 340,
+    })
+    get().floatPanel('simulation', api)
     panel.api.setActive()
   },
 
