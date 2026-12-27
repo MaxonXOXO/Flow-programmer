@@ -85,7 +85,10 @@ export default function EditorPage() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', width: '100vw', height: '100vh', background: 'var(--color-bg-base)' }}>
-      <TopBar onCodeOpen={() => usePanelStore.getState().openCodePanel()} />
+      <TopBar
+        onCodeOpen={() => usePanelStore.getState().openCodePanel()}
+        onSimulationOpen={() => usePanelStore.getState().openSimulationPanel()}
+      />
       
       <div style={{ display: 'flex', flex: 1, overflow: 'hidden', minHeight: 0 }}>
         <ActivityBar />
@@ -229,21 +232,28 @@ export default function EditorPage() {
           <div style={{ width: 1, height: 12, background: 'rgba(255, 255, 255, 0.1)', margin: '0 2px' }} />
 
           {/* Simulation Status */}
-          <div
-            title={`Simulation Engine: ${simState.running ? 'Running' : 'Idle'}`}
+          <button
+            type="button"
+            onClick={() => usePanelStore.getState().openSimulationPanel()}
+            title={`Simulation Engine: ${simState.running ? 'Running' : 'Idle'} — click to open Simulation Panel`}
             style={{
               display: 'flex',
               alignItems: 'center',
               gap: 5,
               padding: '2px 8px',
               borderRadius: 3,
+              background: 'transparent',
+              border: 'none',
+              cursor: 'pointer',
+              fontSize: 11,
+              fontFamily: 'var(--font-sans)',
             }}
           >
             <Activity className="w-3 h-3" style={{ color: simState.running ? '#22c55e' : '#64748b' }} />
             <span style={{ color: simState.running ? '#22c55e' : '#94a3b8' }}>
               Sim: {simState.running ? 'Running' : 'Idle'}
             </span>
-          </div>
+          </button>
 
           <div style={{ width: 1, height: 12, background: 'rgba(255, 255, 255, 0.1)', margin: '0 2px' }} />
 
