@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState, useCallback } from 'react'
+import { useEffect, useMemo, useState, useCallback, useRef } from 'react'
 import dynamic from 'next/dynamic'
 import { useFlowStore } from '@/store/userFlowStore'
 import { buildCompileRequestFromState } from '@/store/compileRequest'
@@ -26,8 +26,7 @@ import {
   ArrowLeftRight,
 } from 'lucide-react'
 
-import ArduinoIcon from '@/components/Customkit/ArduinoIcon'
-import { getBoard, getTarget, getMCU } from '@/lib/registry/boards'
+import { getBoard } from '@/lib/registry/boards'
 
 const MonacoEditor = dynamic(() => import('@monaco-editor/react'), { ssr: false })
 
@@ -62,6 +61,8 @@ export default function CodePanel({ onClose }: { onClose?: () => void }) {
     setActiveDocument,
   } = useFlowStore()
 
+  const containerRef = useRef<HTMLDivElement>(null)
+  const [isCompactToolbar, setIsCompactToolbar] = useState(false)
   const [compileResult, setCompileResult] = useState<CompileResult | null>(null)
   const [reverseDiagnostics, setReverseDiagnostics] = useState<CompilerDiagnostic[]>([])
   const [syncBanner, setSyncBanner] = useState<{ text: string; isError: boolean } | null>(null)
@@ -77,8 +78,19 @@ export default function CodePanel({ onClose }: { onClose?: () => void }) {
   const boardId = project?.hardware?.boardId || project?.platform || ''
   const targetId = project?.hardware?.targetId || ''
   const boardDef = boardId ? getBoard(boardId) : undefined
-  const targetDef = targetId ? getTarget(targetId) : undefined
-  const mcu = boardDef?.mcuId ? getMCU(boardDef.mcuId) : undefined
+
+  useEffect(() => {
+    const el = containerRef.current
+    if (!el) return
+    setIsCompactToolbar(el.clientWidth < 560)
+    const observer = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        setIsCompactToolbar(entry.contentRect.width < 560)
+      }
+    })
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
 
   const runCompile = useCallback(() => {
     const request = buildCompileRequestFromState({
@@ -309,15 +321,7 @@ export default function CodePanel({ onClose }: { onClose?: () => void }) {
     setTimeout(() => setCopied(false), 1500)
   }
 
-  const headerBoardLabel =
-    compileResult?.hardware?.boardName ||
-    boardDef?.name ||
-    boardId ||
-    'Unconfigured'
-  const showTargetSuffix =
-    Boolean(targetId) &&
-    targetId.toLowerCase() !== boardId.toLowerCase() &&
-    targetId.toLowerCase() !== headerBoardLabel.toLowerCase().replace(/\s+/g, '_')
+  const isSyncEnabled = Boolean(generatedSketch.main.trim() && boardId && targetId)
 
   const editorTabs = [
     {
@@ -349,6 +353,7 @@ export default function CodePanel({ onClose }: { onClose?: () => void }) {
 
   return (
     <div
+      ref={containerRef}
       style={{
         width: '100%',
         height: '100%',
@@ -389,32 +394,11 @@ export default function CodePanel({ onClose }: { onClose?: () => void }) {
         >
           {showFileTree ? <PanelLeftClose className="w-3.5 h-3.5" /> : <PanelLeftOpen className="w-3.5 h-3.5" />}
         </button>
-        <span style={{ fontSize: 11, color: 'var(--color-text-bright)', fontFamily: 'monospace' }}>
-          {project?.name || 'sketch_project'}
-        </span>
-        <span
-          style={{
-            fontSize: 10,
-            background: boardId ? 'rgba(0, 196, 180, 0.1)' : 'rgba(244, 63, 94, 0.12)',
-            border: `1px solid ${boardId ? 'rgba(0, 196, 180, 0.25)' : 'rgba(244, 63, 94, 0.35)'}`,
-            color: boardId ? '#00c4b4' : '#fb7185',
-            padding: '2px 7px',
-            borderRadius: 4,
-            fontFamily: 'monospace',
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 5,
-          }}
-        >
-          {boardId.toLowerCase().includes('arduino') && <ArduinoIcon size={12} color="#00c4b4" />}
-          {headerBoardLabel}
-          {showTargetSuffix ? ` (${targetId})` : ''}
-        </span>
 
         <div style={{ flex: 1 }} />
 
         {/* Real Action Buttons */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
           {syncBanner && (
             <span
               style={{
@@ -422,6 +406,7 @@ export default function CodePanel({ onClose }: { onClose?: () => void }) {
                 color: syncBanner.isError ? '#ef5f5f' : '#45b872',
                 fontFamily: 'monospace',
                 marginRight: 4,
+                whiteSpace: 'nowrap',
               }}
             >
               {syncBanner.text}
@@ -429,59 +414,82 @@ export default function CodePanel({ onClose }: { onClose?: () => void }) {
           )}
           <button
             onClick={handleSyncToCanvas}
-            disabled={!generatedSketch.main.trim() || !boardId || !targetId}
-            title="Parse C++ into canonical IR and update Flow & Schema canvases"
+            disabled={!isSyncEnabled}
+            title="Sync to Canvas — Parse C++ into canonical IR and update Flow & Schema canvases"
+            aria-label="Sync to Canvas"
             style={{
-              background: '#1d273a',
-              border: '1px solid #2b3e5a',
-              color: '#60a5fa',
+              background: '#16a34a',
+              border: 'none',
+              color: '#ffffff',
               fontSize: 11,
-              padding: '4px 9px',
+              width: isCompactToolbar ? 26 : undefined,
+              height: isCompactToolbar ? 26 : undefined,
+              padding: isCompactToolbar ? 0 : '4px 9px',
               borderRadius: 4,
-              cursor: generatedSketch.main.trim() && boardId && targetId ? 'pointer' : 'not-allowed',
-              opacity: generatedSketch.main.trim() && boardId && targetId ? 1 : 0.5,
+              cursor: isSyncEnabled ? 'pointer' : 'not-allowed',
+              opacity: isSyncEnabled ? 1 : 0.45,
               display: 'flex',
               alignItems: 'center',
+              justifyContent: 'center',
               gap: 4,
               fontWeight: 600,
+              whiteSpace: 'nowrap',
+              flexShrink: 0,
             }}
           >
-            <ArrowLeftRight className="w-3 h-3" /> Sync to Canvas
+            <ArrowLeftRight className="w-3 h-3" />
+            {!isCompactToolbar && 'Sync to Canvas'}
           </button>
           <button
             onClick={handleCopyToClipboard}
+            title={copied ? 'Copied' : 'Copy'}
+            aria-label={copied ? 'Copied' : 'Copy'}
             style={{
               background: 'transparent',
               border: '1px solid var(--color-border)',
               color: copied ? '#45b872' : 'var(--color-text-normal)',
               fontSize: 11,
-              padding: '4px 8px',
+              width: isCompactToolbar ? 26 : undefined,
+              height: isCompactToolbar ? 26 : undefined,
+              padding: isCompactToolbar ? 0 : '4px 8px',
               borderRadius: 4,
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
+              justifyContent: 'center',
               gap: 4,
+              whiteSpace: 'nowrap',
+              flexShrink: 0,
             }}
           >
-            <Copy className="w-3 h-3" /> {copied ? 'Copied' : 'Copy'}
+            <Copy className="w-3 h-3" />
+            {!isCompactToolbar && (copied ? 'Copied' : 'Copy')}
           </button>
           <button
             onClick={handleExport}
+            title="Download File"
+            aria-label="Download File"
             style={{
               background: 'var(--color-accent)',
               border: 'none',
               color: '#151515',
               fontSize: 11,
-              padding: '4px 10px',
+              width: isCompactToolbar ? 26 : undefined,
+              height: isCompactToolbar ? 26 : undefined,
+              padding: isCompactToolbar ? 0 : '4px 10px',
               borderRadius: 4,
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
+              justifyContent: 'center',
               gap: 4,
               fontWeight: 700,
+              whiteSpace: 'nowrap',
+              flexShrink: 0,
             }}
           >
-            <Download className="w-3 h-3 stroke-[2.5]" /> Download File
+            <Download className="w-3 h-3 stroke-[2.5]" />
+            {!isCompactToolbar && 'Download File'}
           </button>
           {onClose && (
             <button
