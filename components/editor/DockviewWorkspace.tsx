@@ -14,6 +14,7 @@ import { ExternalLink, PictureInPicture2, PanelLeft } from 'lucide-react'
 import FlowCanvas from '@/components/editor/FlowCanvas'
 import SchemaCanvas from '@/components/schema/SchemaCanvas'
 import CodePanel, { InlineCodeEditor } from '@/components/editor/CodePanel'
+import SimulationPanel from '@/components/editor/SimulationPanel'
 import WorkspaceTabBar from '@/components/editor/WorkspaceTabBar'
 import Sidebar from '@/components/editor/Sidebar'
 import PropertiesPanel from '@/components/editor/PropertiesPanel'
@@ -108,6 +109,14 @@ function CodePanelContent(_props: IDockviewPanelProps) {
   )
 }
 
+function SimulationPanelContent(_props: IDockviewPanelProps) {
+  return (
+    <div style={{ width: '100%', height: '100%', overflow: 'hidden' }}>
+      <SimulationPanel />
+    </div>
+  )
+}
+
 function RightHeaderActions(props: IDockviewHeaderActionsProps) {
   const [locationType, setLocationType] = useState(
     () => props.group.api.location.type
@@ -125,7 +134,8 @@ function RightHeaderActions(props: IDockviewHeaderActionsProps) {
   if (
     activePanelId !== 'sidebar' &&
     activePanelId !== 'properties' &&
-    activePanelId !== 'code'
+    activePanelId !== 'code' &&
+    activePanelId !== 'simulation'
   ) {
     return null
   }
@@ -221,6 +231,7 @@ const PANEL_COMPONENTS: Record<string, React.FunctionComponent<IDockviewPanelPro
   sidebar: SidebarPanelContent,
   properties: PropertiesPanelContent,
   code: CodePanelContent,
+  simulation: SimulationPanelContent,
 }
 
 export default function DockviewWorkspace() {
