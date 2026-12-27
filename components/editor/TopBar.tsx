@@ -1,23 +1,24 @@
 'use client'
 
 import { useFlowStore } from '@/store/userFlowStore'
-import { Play, Square, Code, LogOut, Cpu, Zap, Box, X } from 'lucide-react'
+import { Play, Code, LogOut, Cpu, Zap, Box, X } from 'lucide-react'
 import { useState, useEffect, useRef } from 'react'
-import { SimulationEngine } from '@/lib/compiler/runtime/simulationEngine'
-import { compile } from '@/lib/compiler/api'
-import { buildCompileRequestFromState } from '@/store/compileRequest'
 import { getBoard } from '@/lib/registry/boards'
 import { exportProjectFromState, serializeProject, importProject, extractStoreState } from '@/lib/project/projectManager'
 import { useSettingsStore } from '@/store/useSettingsStore'
 import { usePanelStore } from '@/store/usePanelStore'
 import ArduinoIcon from '@/components/Customkit/ArduinoIcon'
 
-export default function TopBar({ onCodeOpen }: { onCodeOpen: () => void }) {
+export default function TopBar({
+  onCodeOpen,
+  onSimulationOpen,
+}: {
+  onCodeOpen: () => void
+  onSimulationOpen?: () => void
+}) {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const { 
     simState, 
-    setSimState, 
-    resetSim, 
     project, 
     activeCanvas, 
     setActiveCanvas,
@@ -153,86 +154,11 @@ export default function TopBar({ onCodeOpen }: { onCodeOpen: () => void }) {
     e.target.value = ''
   }
 
-  useEffect(() => {
-    let timeoutId: NodeJS.Timeout | null = null
-    
-    if (simState.running) {
-      try {
-        const compileResult = compile(
-          buildCompileRequestFromState({
-            project,
-            flowNodes,
-            flowEdges,
-            schemaNodes,
-            schemaEdges,
-            subFlows,
-            subflowInstances,
-          })
-        );
-
-        if (!compileResult.success) {
-          const errorSummary = compileResult.diagnostics
-            .filter(d => d.severity === 'error')
-            .map(d => `[${d.stage}:${d.code}] ${d.message}`)
-            .join('\n');
-          console.error('[SIM COMPILE ERROR]', errorSummary || 'Compilation failed.');
-          setSimState({ running: false, currentNodeId: null });
-          return;
-        }
-
-        const simProgram = compileResult.loweredIr || compileResult.ir || compileResult.ast;
-        if (!simProgram) {
-          console.error('[SIM START ERROR] Compiler returned no IR or AST.');
-          setSimState({ running: false, currentNodeId: null });
-          return;
-        }
-
-        const simEngine = new SimulationEngine();
-        simEngine.loadProgram(simProgram, schemaNodes as any);
-
-        const executeStep = (stepCount: number) => {
-          const result = simEngine.step();
-          
-          if (result.done || result.error) {
-            if (result.error) {
-              console.error('[SIM ERROR]', result.error);
-            }
-            setSimState({ running: false, currentNodeId: null });
-            return;
-          }
-
-          setSimState({
-            running: true,
-            currentNodeId: result.currentNodeId,
-            step: stepCount,
-            variables: simEngine.getVariables()
-          });
-
-          const stepDelay = result.delayMs !== undefined ? result.delayMs : 1000;
-          timeoutId = setTimeout(() => {
-            executeStep(stepCount + 1);
-          }, stepDelay);
-        };
-
-        executeStep(0);
-      } catch (e) {
-        console.error('[SIM START ERROR]', e);
-        setSimState({ running: false, currentNodeId: null });
-      }
-    } else {
-      if (timeoutId) clearTimeout(timeoutId)
-    }
-    
-    return () => {
-      if (timeoutId) clearTimeout(timeoutId)
-    }
-  }, [simState.running])
-
   const menus = {
     File: ['New Project', 'Open...', 'Save Project', 'Export Arduino C++', 'Preferences'],
     Edit: ['Undo', 'Redo', 'Cut', 'Copy', 'Paste', 'Delete Node'],
     Board: ['Change Platform...', 'Pin Configuration', 'Flash Firmware'],
-    View: ['Toggle Sidebar', 'Toggle Grid', 'Toggle Minimap', 'Toggle Properties', 'Code & Build', 'Reset Layout', 'Reset Zoom'],
+    View: ['Toggle Sidebar', 'Toggle Grid', 'Toggle Minimap', 'Toggle Properties', 'Code & Build', 'Simulation Panel', 'Reset Layout', 'Reset Zoom'],
     Help: ['Getting Started', 'Keyboard Shortcuts', 'API Reference', 'About Flow Coder']
   }
 
@@ -259,6 +185,12 @@ export default function TopBar({ onCodeOpen }: { onCodeOpen: () => void }) {
       toggleProperties()
     } else if (action === 'Code & Build') {
       usePanelStore.getState().openCodePanel()
+    } else if (action === 'Simulation Panel') {
+      if (onSimulationOpen) {
+        onSimulationOpen()
+      } else {
+        usePanelStore.getState().openSimulationPanel()
+      }
     } else if (action === 'Reset Layout') {
       usePanelStore.getState().resetLayout()
     } else if (action === 'Undo') {
@@ -424,74 +356,6 @@ export default function TopBar({ onCodeOpen }: { onCodeOpen: () => void }) {
 
 
 
-      {/* Simulation Controls: Run / Stop (Hidden as feature is in progress) */}
-      {activeCanvas === 'flow' && (
-        <div style={{ display: 'none', alignItems: 'center', gap: 6, paddingLeft: 4 }}>
-          <button
-            onClick={() => setSimState({ running: true })}
-            disabled={simState.running}
-            style={{
-              background: simState.running ? '#1c2e24' : '#23382b',
-              border: '1px solid #2d4c38',
-              color: simState.running ? '#558a69' : '#45b872',
-              fontSize: 11,
-              fontWeight: 600,
-              padding: '3px 8px',
-              borderRadius: 4,
-              cursor: simState.running ? 'default' : 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 4,
-            }}
-          >
-            <Play className="w-3.5 h-3.5 fill-current" /> Run
-          </button>
-
-          <button
-            onClick={() => resetSim()}
-            disabled={!simState.running}
-            style={{
-              background: simState.running ? '#3b1c1c' : '#251b1b',
-              border: '1px solid #572929',
-              color: simState.running ? '#ef5f5f' : '#6b4c4c',
-              fontSize: 11,
-              fontWeight: 600,
-              padding: '3px 8px',
-              borderRadius: 4,
-              cursor: simState.running ? 'pointer' : 'default',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 4,
-            }}
-          >
-            <Square className="w-3.5 h-3.5 fill-current" /> Stop
-          </button>
-
-          {/* Running Status Badge */}
-          <div style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 6,
-            background: '#1a1a1a',
-            border: '1px solid var(--color-border)',
-            borderRadius: 4,
-            padding: '3px 8px',
-            height: 22,
-          }}>
-            <div style={{
-              width: 6,
-              height: 6,
-              borderRadius: '50%',
-              background: simState.running ? '#45b872' : '#777777',
-              transition: 'background 0.3s',
-            }} />
-            <span style={{ fontSize: 10, color: 'var(--color-text-dim)', fontFamily: 'monospace' }}>
-              SIM: {simState.running ? 'RUNNING' : 'STOPPED'}
-            </span>
-          </div>
-        </div>
-      )}
-
       {/* Package Validation Status */}
       {activeCanvas === 'flow' && activePackageId && componentPackages[activePackageId] && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, paddingLeft: 4 }}>
@@ -564,6 +428,52 @@ export default function TopBar({ onCodeOpen }: { onCodeOpen: () => void }) {
             </div>
           )
         })()}
+
+        <button
+          onClick={() => {
+            if (onSimulationOpen) {
+              onSimulationOpen()
+            } else {
+              usePanelStore.getState().openSimulationPanel()
+            }
+          }}
+          style={{
+            background: 'rgba(255, 255, 255, 0.04)',
+            border: 'none',
+            color: 'var(--color-text-normal)',
+            fontSize: 11,
+            padding: '4px 10px',
+            borderRadius: 4,
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 5,
+            transition: 'all 0.15s',
+            whiteSpace: 'nowrap',
+          }}
+          onMouseEnter={e => {
+            e.currentTarget.style.background = 'rgba(255, 255, 255, 0.08)'
+            e.currentTarget.style.color = 'var(--color-text-bright)'
+          }}
+          onMouseLeave={e => {
+            e.currentTarget.style.background = 'rgba(255, 255, 255, 0.04)'
+            e.currentTarget.style.color = 'var(--color-text-normal)'
+          }}
+        >
+          <Play className="w-3.5 h-3.5 text-[#22c55e]" />
+          Simulation Panel
+          {simState.running && (
+            <span
+              style={{
+                width: 6,
+                height: 6,
+                borderRadius: '50%',
+                background: '#22c55e',
+                boxShadow: '0 0 6px #22c55e',
+              }}
+            />
+          )}
+        </button>
 
         <button
           onClick={onCodeOpen}
