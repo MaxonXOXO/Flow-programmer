@@ -23,6 +23,7 @@ import {
   Variable,
   GitBranch,
   RotateCw,
+  Repeat,
   Code2,
   Terminal,
   Ruler,
@@ -120,6 +121,11 @@ const NODE_DESCRIPTIONS: Record<string, { title: string; category: string; descr
     title: 'Iterative Loop',
     category: 'CONTROL FLOW',
     description: 'Repeats all connected child nodes continuously or while a loop condition remains TRUE.'
+  },
+  simple_loop: {
+    title: 'Simple Loop Sequence',
+    category: 'CONTROL FLOW',
+    description: 'Reusable linear action sequence that runs whenever triggered (no function setup required). Double-click the node to edit its steps.'
   },
   while: {
     title: 'While Loop',
@@ -221,6 +227,7 @@ function renderNodeIcon(type: string, node?: any) {
     case 'condition': return <GitBranch className="w-3.5 h-3.5 text-[#e67e22]" />
     case 'loop':
     case 'while': return <RotateCw className="w-3.5 h-3.5 text-[#2ecc71]" />
+    case 'simple_loop': return <Repeat className="w-3.5 h-3.5 text-[#10b981]" />
     case 'function':
     case 'function_call': return <Code2 className="w-3.5 h-3.5 text-[#3b82f6]" />
     case 'print': return <Terminal className="w-3.5 h-3.5 text-[#a5b3cd]" />
@@ -381,9 +388,10 @@ export default function PropertiesPanel() {
     }
   }
 
-  const visibleParamEntries = rawNodeType === 'function' || rawNodeType === 'function_call' 
-    ? Object.entries(params) 
-    : getVisibleNodeParams(params)
+  const visibleParamEntries =
+    rawNodeType === 'function' || rawNodeType === 'function_call' || rawNodeType === 'simple_loop'
+      ? Object.entries(params)
+      : getVisibleNodeParams(params)
 
   const handleLabelChange = (newLabel: string) => {
     const updater = activeCanvas === 'schema' ? updateSchemaNodeData : updateFlowNodeData
@@ -819,6 +827,127 @@ export default function PropertiesPanel() {
                           </div>
                         )}
                       </div>
+                    </div>
+                  )
+                })()
+              ) : rawNodeType === 'simple_loop' ? (
+                (() => {
+                  const loopForever = String(params.loopForever) === 'true'
+                  return (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                      <div>
+                        <div style={{ fontSize: 9.5, color: 'var(--color-text-dim)', fontWeight: 700, marginBottom: 4 }}>
+                          Sequence Name
+                        </div>
+                        <input
+                          type="text"
+                          value={params.name ?? 'myLoop'}
+                          onChange={(e) => {
+                            updateFlowNodeData(node.id, {
+                              ...data,
+                              params: { ...params, name: e.target.value },
+                            })
+                          }}
+                          style={{
+                            width: '100%',
+                            background: 'var(--color-bg-input)',
+                            border: '1px solid var(--color-border)',
+                            borderRadius: 4,
+                            padding: '5px 8px',
+                            fontSize: 11,
+                            color: 'var(--color-text-bright)',
+                            fontFamily: 'var(--font-mono)',
+                            outline: 'none',
+                          }}
+                        />
+                      </div>
+
+                      <label
+                        style={{
+                          display: 'flex',
+                          alignItems: 'flex-start',
+                          gap: 8,
+                          padding: '8px 10px',
+                          borderRadius: 5,
+                          background: loopForever ? 'rgba(16, 185, 129, 0.1)' : 'var(--color-bg-subtle)',
+                          border: `1px solid ${loopForever ? 'rgba(16, 185, 129, 0.38)' : 'var(--color-border)'}`,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={loopForever}
+                          onChange={(e) => {
+                            updateFlowNodeData(node.id, {
+                              ...data,
+                              params: { ...params, loopForever: e.target.checked },
+                            })
+                          }}
+                          style={{ marginTop: 2, accentColor: '#10b981', cursor: 'pointer' }}
+                        />
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                          <span style={{ fontSize: 11, fontWeight: 700, color: loopForever ? '#10b981' : 'var(--color-text-bright)' }}>
+                            Loop Forever (∞)
+                          </span>
+                          <span style={{ fontSize: 9.5, color: 'var(--color-text-dim)', lineHeight: 1.3 }}>
+                            Latches and repeats until board reset
+                          </span>
+                        </div>
+                      </label>
+
+                      <div style={{ opacity: loopForever ? 0.45 : 1 }}>
+                        <div style={{ fontSize: 9.5, color: 'var(--color-text-dim)', fontWeight: 700, marginBottom: 4 }}>
+                          Repeats Per Trigger
+                        </div>
+                        <input
+                          type="number"
+                          min={1}
+                          max={1000}
+                          disabled={loopForever}
+                          value={params.repeatCount ?? '1'}
+                          onChange={(e) => {
+                            updateFlowNodeData(node.id, {
+                              ...data,
+                              params: { ...params, repeatCount: e.target.value },
+                            })
+                          }}
+                          style={{
+                            width: '100%',
+                            background: 'var(--color-bg-input)',
+                            border: '1px solid var(--color-border)',
+                            borderRadius: 4,
+                            padding: '5px 8px',
+                            fontSize: 11,
+                            color: 'var(--color-text-bright)',
+                            fontFamily: 'var(--font-mono)',
+                            outline: 'none',
+                            cursor: loopForever ? 'not-allowed' : 'text',
+                          }}
+                        />
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => useFlowStore.getState().enterSubFlow(node.id)}
+                        style={{
+                          width: '100%',
+                          padding: '6px 10px',
+                          borderRadius: 5,
+                          border: '1px solid rgba(16, 185, 129, 0.45)',
+                          background: 'rgba(16, 185, 129, 0.16)',
+                          color: '#10b981',
+                          fontSize: 11,
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: 6,
+                        }}
+                      >
+                        <Repeat className="w-3.5 h-3.5" />
+                        Open Loop Sequence
+                      </button>
                     </div>
                   )
                 })()
