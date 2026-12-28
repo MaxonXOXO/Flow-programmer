@@ -123,6 +123,7 @@ const PRESERVED_PRIMITIVE_TYPES = new Set<string>([
   'return',
   'condition',
   'loop',
+  'simple_loop',
   'flow_split',
   'flow_converge',
   'delay',
