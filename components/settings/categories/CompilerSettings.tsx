@@ -8,10 +8,15 @@ import SettingsDropdown from '../controls/SettingsDropdown'
 import SettingsCard from '../controls/SettingsCard'
 import SettingsButton from '../controls/SettingsButton'
 import { Cpu, Zap, FileCode, Terminal, Folder, RotateCcw } from 'lucide-react'
+import { getAllBoards } from '@/lib/registry/boards'
 
 export default function CompilerSettings() {
   const { settings, updateSetting, resetCategory, isModified } = useSettingsStore()
   const cp = settings.compiler
+  const boardOptions = getAllBoards().map((b) => ({
+    value: b.id,
+    label: b.name,
+  }))
 
   return (
     <div>
@@ -25,11 +30,7 @@ export default function CompilerSettings() {
           icon={<Cpu className="w-4 h-4 text-[#5fa3ff]" />}
           isModified={isModified('compiler', 'defaultBoard')}
           value={cp.defaultBoard}
-          options={[
-            { value: 'arduino_uno', label: 'Arduino Uno (ATmega328P · 16MHz)' },
-            { value: 'esp32', label: 'ESP32 (Xtensa Dual-Core · 240MHz)' },
-            { value: 'esp8266', label: 'NodeMCU ESP8266 (80MHz)' },
-          ]}
+          options={boardOptions}
           onChange={(val) => updateSetting('compiler', 'defaultBoard', val as any)}
         />
 
