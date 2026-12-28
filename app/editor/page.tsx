@@ -98,8 +98,8 @@ export default function EditorPage() {
       {/* IDE Status Bar */}
       <div style={{
         height: 24,
-        background: '#0d1117',
-        borderTop: '1px solid rgba(255, 255, 255, 0.08)',
+        background: 'var(--color-bg-header)',
+        borderTop: '1px solid var(--color-border)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
@@ -124,11 +124,11 @@ export default function EditorPage() {
               cursor: 'pointer',
               transition: 'background 0.1s',
             }}
-            onMouseEnter={e => { e.currentTarget.style.background = 'rgba(255, 255, 255, 0.06)' }}
+            onMouseEnter={e => { e.currentTarget.style.background = 'var(--color-bg-hover)' }}
             onMouseLeave={e => { e.currentTarget.style.background = 'transparent' }}
           >
             <GitBranch className="w-3 h-3 text-[#38bdf8]" />
-            <span style={{ color: '#cbd5e1', fontWeight: 600 }}>master</span>
+            <span style={{ color: 'var(--color-text-normal)', fontWeight: 600 }}>master</span>
           </div>
 
           {/* Diagnostics / Problems */}
@@ -143,20 +143,20 @@ export default function EditorPage() {
               cursor: 'pointer',
               transition: 'background 0.1s',
             }}
-            onMouseEnter={e => { e.currentTarget.style.background = 'rgba(255, 255, 255, 0.06)' }}
+            onMouseEnter={e => { e.currentTarget.style.background = 'var(--color-bg-hover)' }}
             onMouseLeave={e => { e.currentTarget.style.background = 'transparent' }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
               <AlertCircle className="w-3 h-3 text-[#10b981]" />
-              <span style={{ color: '#94a3b8' }}>0</span>
+              <span style={{ color: 'var(--color-text-dim)' }}>0</span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
               <AlertTriangle className="w-3 h-3 text-[#f59e0b]" />
-              <span style={{ color: '#94a3b8' }}>0</span>
+              <span style={{ color: 'var(--color-text-dim)' }}>0</span>
             </div>
           </div>
 
-          <div style={{ width: 1, height: 12, background: 'rgba(255, 255, 255, 0.1)', margin: '0 2px' }} />
+          <div style={{ width: 1, height: 12, background: 'var(--color-border)', margin: '0 2px' }} />
 
           {/* Active Selection */}
           <div
@@ -171,12 +171,12 @@ export default function EditorPage() {
             {selectedLabel ? (
               <>
                 <Layers className="w-3 h-3 text-[#38bdf8]" />
-                <span style={{ color: '#f1f5f9', fontWeight: 500 }}>{selectedLabel}</span>
+                <span style={{ color: 'var(--color-text-bright)', fontWeight: 500 }}>{selectedLabel}</span>
               </>
             ) : (
               <>
                 <CheckCircle2 className="w-3 h-3 text-[#10b981]" />
-                <span style={{ color: '#94a3b8' }}>Ready</span>
+                <span style={{ color: 'var(--color-text-dim)' }}>Ready</span>
               </>
             )}
           </div>
@@ -196,16 +196,16 @@ export default function EditorPage() {
               cursor: 'pointer',
               transition: 'background 0.1s',
             }}
-            onMouseEnter={e => { e.currentTarget.style.background = 'rgba(255, 255, 255, 0.06)' }}
+            onMouseEnter={e => { e.currentTarget.style.background = 'var(--color-bg-hover)' }}
             onMouseLeave={e => { e.currentTarget.style.background = 'transparent' }}
           >
             <Cpu className="w-3 h-3 text-[#00c4b4]" />
-            <span style={{ color: '#e2e8f0', fontWeight: 500 }}>
+            <span style={{ color: 'var(--color-text-normal)', fontWeight: 500 }}>
               {project?.hardware?.targetId || project?.hardware?.boardId || (project?.platform ? project.platform.toUpperCase() : 'No Target')}
             </span>
           </div>
 
-          <div style={{ width: 1, height: 12, background: 'rgba(255, 255, 255, 0.1)', margin: '0 2px' }} />
+          <div style={{ width: 1, height: 12, background: 'var(--color-border)', margin: '0 2px' }} />
 
           {/* Active Canvas / View */}
           <div
@@ -219,7 +219,7 @@ export default function EditorPage() {
             }}
           >
             <Workflow className="w-3 h-3 text-[#f59e0b]" />
-            <span style={{ color: '#cbd5e1' }}>
+            <span style={{ color: 'var(--color-text-normal)' }}>
               {String(activeDocument?.title || 'Main Flow').replace(/^(📦|🔓)\s*/, '')}
             </span>
             {subFlowStack.length > 0 && (
@@ -229,7 +229,7 @@ export default function EditorPage() {
             )}
           </div>
 
-          <div style={{ width: 1, height: 12, background: 'rgba(255, 255, 255, 0.1)', margin: '0 2px' }} />
+          <div style={{ width: 1, height: 12, background: 'var(--color-border)', margin: '0 2px' }} />
 
           {/* Simulation Status */}
           <button
@@ -250,18 +250,18 @@ export default function EditorPage() {
             }}
           >
             <Activity className="w-3 h-3" style={{ color: simState.running ? '#22c55e' : '#64748b' }} />
-            <span style={{ color: simState.running ? '#22c55e' : '#94a3b8' }}>
+            <span style={{ color: simState.running ? '#22c55e' : 'var(--color-text-dim)' }}>
               Sim: {simState.running ? 'Running' : 'Idle'}
             </span>
           </button>
 
-          <div style={{ width: 1, height: 12, background: 'rgba(255, 255, 255, 0.1)', margin: '0 2px' }} />
+          <div style={{ width: 1, height: 12, background: 'var(--color-border)', margin: '0 2px' }} />
 
           {/* Encoding */}
           <div
             style={{
               padding: '2px 8px',
-              color: '#94a3b8',
+              color: 'var(--color-text-dim)',
               fontSize: 11,
             }}
           >
