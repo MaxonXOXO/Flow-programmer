@@ -23,8 +23,9 @@ const NODE_TYPES = [
       { type: 'end',       label: 'End',           icon: '⬛',  nodeType: 'end',       params: {} },
       { type: 'return',    label: 'Return',       icon: '↩',   nodeType: 'return',    params: { value: '' } },
       { type: 'condition', label: 'If Condition',  icon: '◇',   nodeType: 'condition', params: { condition: 'x > 0' } },
-      { type: 'loop',      label: 'For Loop',      icon: '↻',   nodeType: 'loop',      params: { from: '0', to: '10', step: '1', var: 'i' } },
-      { type: 'delay',     label: 'Delay',         icon: '⏱',   nodeType: 'delay',     params: { duration: '500', unit: 'ms' } },
+      { type: 'loop',        label: 'For Loop',      icon: '↻',   nodeType: 'loop',        params: { from: '0', to: '10', step: '1', var: 'i' } },
+      { type: 'simple_loop', label: 'Simple Loop',   icon: '∞',   nodeType: 'simple_loop', params: { name: 'myLoop', repeatCount: '1', loopForever: false } },
+      { type: 'delay',       label: 'Delay',         icon: '⏱',   nodeType: 'delay',       params: { duration: '500', unit: 'ms' } },
     ]
   },
   {
