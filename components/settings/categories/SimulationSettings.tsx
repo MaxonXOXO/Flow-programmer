@@ -2,6 +2,7 @@
 
 import React from 'react'
 import { useSettingsStore } from '@/store/useSettingsStore'
+import { useSimulationStore } from '@/store/useSimulationStore'
 import SettingsSection from '../controls/SettingsSection'
 import SettingsToggle from '../controls/SettingsToggle'
 import SettingsSlider from '../controls/SettingsSlider'
@@ -30,7 +31,10 @@ export default function SimulationSettings() {
           max={4.0}
           step={0.25}
           unit="x"
-          onChange={(val) => updateSetting('simulation', 'simulationSpeed', val)}
+          onChange={(val) => {
+            updateSetting('simulation', 'simulationSpeed', val)
+            useSimulationStore.getState().setSpeed(val)
+          }}
         />
 
         <SettingsToggle
