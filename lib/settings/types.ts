@@ -7,7 +7,7 @@ export type ThemeOption = 'dark' | 'light' | 'system'
 export type AccentColorOption = 'blue' | 'orange' | 'purple' | 'green'
 export type EdgeStyleOption = 'bezier' | 'smoothstep' | 'straight'
 export type OptimizationOption = 'O0' | 'O2' | 'O3' | 'Os'
-export type DefaultBoardOption = 'arduino_uno' | 'esp32' | 'esp8266'
+export type DefaultBoardOption = string
 export type StartupWorkspaceOption = 'splash' | 'editor'
 
 export interface GeneralSettings {
