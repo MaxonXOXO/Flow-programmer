@@ -9,6 +9,7 @@ import {
   MiniMap,
   addEdge,
   Connection,
+  ConnectionLineType,
   BackgroundVariant,
   ReactFlowProvider,
   useReactFlow,
@@ -16,6 +17,7 @@ import {
 import '@xyflow/react/dist/style.css'
 import { useFlowStore } from '@/store/userFlowStore'
 import { usePanelStore } from '@/store/usePanelStore'
+import { useSettingsStore } from '@/store/useSettingsStore'
 import { isBoardSchemaNode, generateDeterministicInstanceName } from '@/store/nodeIdentity'
 import { resolveCanonicalPackageId, instantiatePackageGraph } from '@/lib/packages/packageGraphInstantiator'
 import { getComponentPackage } from '@/lib/registry/components'
@@ -115,6 +117,8 @@ const getMiniMapNodeColor = (node: any) => {
     case 'start':
     case 'print':
       return '#2fd18b'
+    case 'simple_loop':
+      return '#10b981'
     case 'end':
     case 'return':
     case 'api':
@@ -171,8 +175,6 @@ function FlowCanvasInner() {
     schemaNodes,
     schemaEdges,
     project,
-    showGrid,
-    showMinimap,
     // Sub-flow system
     subFlowStack,
     subFlows,
@@ -200,6 +202,22 @@ function FlowCanvasInner() {
     saveSubflowOverride,
     revertSubflowOverride,
   } = useFlowStore()
+
+  const canvasSettings = useSettingsStore((s) => s.settings.canvas)
+  const showMinimap = useSettingsStore((s) => s.settings.editor.showMinimap)
+  const showGrid = canvasSettings.showGrid
+  const mappedEdgeType =
+    canvasSettings.edgeStyle === 'smoothstep'
+      ? 'smoothstep'
+      : canvasSettings.edgeStyle === 'straight'
+        ? 'straight'
+        : 'default'
+  const mappedConnectionLineType =
+    canvasSettings.edgeStyle === 'smoothstep'
+      ? ConnectionLineType.SmoothStep
+      : canvasSettings.edgeStyle === 'straight'
+        ? ConnectionLineType.Straight
+        : ConnectionLineType.Bezier
 
   // Resolve current active document and read-only state
   const activeDoc = useMemo(() => documents.find(d => d.id === activeDocumentId), [documents, activeDocumentId])
@@ -342,9 +360,9 @@ function FlowCanvasInner() {
       }
     }
 
-    // 2. Fallback: double-click a function node → enter its sub-flow
+    // 2. Fallback: double-click a function or simple_loop node → enter its sub-flow
     const nodeType = (node.data as any)?.nodeType
-    if (nodeType === 'function') {
+    if (nodeType === 'function' || nodeType === 'simple_loop') {
       enterSubFlow(node.id)
     }
   }, [isSubflowDoc, isReadOnly, activeDoc, unlockSubflowDocument, openSubflowDocument, enterSubFlow])
@@ -681,9 +699,10 @@ function FlowCanvasInner() {
     setQuickEdit(null)
   }
 
-  // Animate edges when simulation is active
+  // Animate edges when simulation is active and reflect edgeStyle preference
   const animatedEdges = flowEdges.map(edge => ({
     ...edge,
+    type: mappedEdgeType,
     animated: simState.running,
   }))
 
@@ -1016,10 +1035,13 @@ function FlowCanvasInner() {
         onPaneClick={() => { setSelectedNode(null); setMenu(null); setQuickEdit(null) }}
         onNodeContextMenu={onNodeContextMenu}
         proOptions={{ hideAttribution: true }}
+        snapToGrid={canvasSettings.snapToGrid}
+        snapGrid={[canvasSettings.gridDensity, canvasSettings.gridDensity]}
+        connectionLineType={mappedConnectionLineType}
         fitView
         style={{ background: 'var(--color-bg-base)' }}
       >
-        {showGrid && <Background variant={BackgroundVariant.Lines} gap={20} size={1} color="rgba(255,255,255,0.03)" />}
+        {showGrid && <Background variant={BackgroundVariant.Lines} gap={canvasSettings.gridDensity} size={1} color="var(--color-canvas-grid)" />}
         <Controls
           showInteractive={false}
           style={{ background: 'var(--color-bg-panel)', border: '1px solid var(--color-border)', color: 'var(--color-text-normal)' }}
@@ -1039,11 +1061,11 @@ function FlowCanvasInner() {
         {showMinimap && (
           <MiniMap 
             style={{
-              background: '#11141c',
-              border: '1px solid #1e2638',
+              background: 'var(--color-bg-panel)',
+              border: '1px solid var(--color-border)',
               borderRadius: 8,
             }}
-            maskColor="rgba(15, 17, 25, 0.75)"
+            maskColor="var(--color-bg-overlay)"
             nodeColor={getMiniMapNodeColor}
             nodeStrokeColor={getMiniMapNodeColor}
             nodeBorderRadius={4}
