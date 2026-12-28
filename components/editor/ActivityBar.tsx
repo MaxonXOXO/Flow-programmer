@@ -57,7 +57,7 @@ export default function ActivityBar() {
       style={{
         width: 48,
         height: '100%',
-        background: '#12141a',
+        background: 'var(--color-bg-header)',
         borderRight: '1px solid var(--color-border)',
         display: 'flex',
         flexDirection: 'column',
@@ -99,7 +99,7 @@ export default function ActivityBar() {
               onMouseEnter={(e) => {
                 if (item.enabled && !isActive) {
                   e.currentTarget.style.color = 'var(--color-text-bright)'
-                  e.currentTarget.style.background = 'rgba(255, 255, 255, 0.04)'
+                  e.currentTarget.style.background = 'var(--color-bg-hover)'
                 }
               }}
               onMouseLeave={(e) => {
