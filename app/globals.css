@@ -37,6 +37,15 @@
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
     "Helvetica Neue", Arial, sans-serif;
   --font-mono: "JetBrains Mono", "Fira Code", monospace;
+
+  /* ── Surface & Elevation Tokens ─────────────────────────────────────────── */
+  --color-bg-elevated: #14171f;
+  --color-bg-console:  #111318;
+  --color-bg-hover:    rgba(255, 255, 255, 0.06);
+  --color-bg-subtle:   rgba(255, 255, 255, 0.03);
+  --color-canvas-grid: rgba(255, 255, 255, 0.04);
+  --color-dropdown-bg: rgba(23, 26, 33, 0.96);
+  --color-shadow:      rgba(0, 0, 0, 0.55);
 }
 
 /* ── Reset ───────────────────────────────────────────────────────────────── */
@@ -75,6 +84,14 @@ body {
 
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(255, 255, 255, 0.18);
+}
+
+[data-theme="light"] ::-webkit-scrollbar-thumb {
+  background: rgba(15, 23, 42, 0.18);
+}
+
+[data-theme="light"] ::-webkit-scrollbar-thumb:hover {
+  background: rgba(15, 23, 42, 0.3);
 }
 
 /* ── React Flow Canvas ───────────────────────────────────────────────────── */
@@ -135,15 +152,15 @@ body {
 
 /* ── React Flow Minimap ──────────────────────────────────────────────────── */
 .react-flow__minimap {
-  background: #0b0d13 !important;
-  border: 1px solid rgba(255, 255, 255, 0.07) !important;
+  background: var(--color-bg-panel) !important;
+  border: 1px solid var(--color-border) !important;
   border-radius: 8px !important;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6) !important;
+  box-shadow: 0 8px 32px var(--color-shadow) !important;
   overflow: hidden !important;
 }
 
 .react-flow__minimap-mask {
-  fill: rgba(9, 10, 15, 0.75) !important;
+  fill: var(--color-bg-overlay) !important;
   stroke: rgba(59, 130, 246, 0.35) !important;
   stroke-width: 1px !important;
 }
@@ -197,12 +214,19 @@ body {
 
 /* ── Light Theme Override ────────────────────────────────────────────────── */
 [data-theme="light"] {
-  --color-bg-base:    #f4f6fc;
-  --color-bg-panel:   #ffffff;
-  --color-bg-header:  #eaeff8;
-  --color-bg-input:   #e2e8f5;
-  --color-bg-card:    rgba(255, 255, 255, 0.92);
-  --color-bg-overlay: rgba(220, 226, 240, 0.75);
+  --color-bg-base:     #f4f6fc;
+  --color-bg-panel:    #ffffff;
+  --color-bg-header:   #eaeff8;
+  --color-bg-input:    #e2e8f5;
+  --color-bg-card:     rgba(255, 255, 255, 0.92);
+  --color-bg-overlay:  rgba(220, 226, 240, 0.75);
+  --color-bg-elevated: #f1f5f9;
+  --color-bg-console:  #f8fafc;
+  --color-bg-hover:    rgba(15, 23, 42, 0.07);
+  --color-bg-subtle:   rgba(15, 23, 42, 0.04);
+  --color-canvas-grid: rgba(15, 23, 42, 0.08);
+  --color-dropdown-bg: rgba(255, 255, 255, 0.97);
+  --color-shadow:      rgba(15, 23, 42, 0.14);
 
   --color-border:        rgba(0, 0, 0, 0.12);
   --color-border-subtle: rgba(0, 0, 0, 0.07);
@@ -302,4 +326,14 @@ body {
   border-radius: 6px;
   overflow: hidden;
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+}
+
+/* ── Preferences Search Filtering ────────────────────────────────────────── */
+.settings-section-searching:not(:has([data-settings-card])) {
+  display: none;
+}
+
+/* ── Canvas Node Entrance Animation Toggle ───────────────────────────────── */
+.no-node-animation .react-flow__node {
+  animation: none !important;
 }
