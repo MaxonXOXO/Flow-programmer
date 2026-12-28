@@ -28,6 +28,7 @@ export const CANONICAL_PRIMITIVE_TYPES = [
   'return',
   'condition',
   'loop',
+  'simple_loop',
   'flow_split',
   'flow_converge',
   'delay',
