@@ -854,7 +854,8 @@ export const useFlowStore = create<FlowStore>((set, get) => ({
         }
       }
     }
-    const fnName = (parentNode?.data as any)?.params?.name || 'myFn'
+    const isSimpleLoop = (parentNode?.data as any)?.nodeType === 'simple_loop'
+    const fnName = (parentNode?.data as any)?.params?.name || (isSimpleLoop ? 'myLoop' : 'myFn')
 
     const existing = s.subFlows[nodeId]
     if (!existing) {
@@ -866,13 +867,23 @@ export const useFlowStore = create<FlowStore>((set, get) => ({
               id: `${nodeId}-start`,
               type: 'baseNode',
               position: { x: 100, y: 200 },
-              data: { label: `${fnName}() Start`, nodeType: 'start', icon: '▶', params: {} },
+              data: {
+                label: isSimpleLoop ? `${fnName} Start` : `${fnName}() Start`,
+                nodeType: 'start',
+                icon: '▶',
+                params: {},
+              },
             },
             {
               id: `${nodeId}-end`,
               type: 'baseNode',
               position: { x: 600, y: 200 },
-              data: { label: `Return`, nodeType: 'end', icon: '⬛', params: {} },
+              data: {
+                label: isSimpleLoop ? 'Loop End' : 'Return',
+                nodeType: 'end',
+                icon: '⬛',
+                params: {},
+              },
             },
           ],
           edges: [],
