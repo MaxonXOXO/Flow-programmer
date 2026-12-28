@@ -3,6 +3,8 @@
 import React, { useMemo } from 'react'
 import { Handle, Position, NodeProps } from '@xyflow/react'
 import { useFlowStore } from '@/store/userFlowStore'
+import { useSimulationStore } from '@/store/useSimulationStore'
+import { useSettingsStore } from '@/store/useSettingsStore'
 import { getBoard, getMCU, pinSupports, CanonicalBoardDefinition, BoardPinDefinition } from '@/lib/registry/boards'
 import ArduinoIcon from '@/components/Customkit/ArduinoIcon'
 import { Cpu, Zap, Activity, AlertTriangle } from 'lucide-react'
@@ -99,6 +101,13 @@ function getPinVisuals(boardId: string, pinId: string, pinDef?: BoardPinDefiniti
 
 export default function BoardNode({ id, data, selected }: NodeProps) {
   const project = useFlowStore((s) => s.project)
+  const simStatus = useSimulationStore((s) => s.status)
+  const pinStates = useSimulationStore((s) => s.pinStates)
+  const liveGpioPreview = useSettingsStore((s) => s.settings.simulation.liveGpioPreview)
+  const isSimLive = liveGpioPreview && (simStatus === 'running' || simStatus === 'paused')
+
+  const getLivePinState = (pinId: string) =>
+    pinStates[pinId] || pinStates[pinId.replace(/^D/i, '')]
 
   // 1. Authoritative Board Resolution from Project Hardware Contract or Node Data (no silent fallback)
   const boardId = useMemo(() => {
@@ -266,20 +275,50 @@ export default function BoardNode({ id, data, selected }: NodeProps) {
           </div>
         </div>
 
-        <div
-          style={{
-            background: 'rgba(47, 209, 139, 0.1)',
-            border: '1px solid rgba(47, 209, 139, 0.3)',
-            boxShadow: 'inset 0 0 8px rgba(47, 209, 139, 0.1)',
-            borderRadius: 4,
-            padding: '2px 6px',
-            fontSize: 8,
-            fontWeight: 700,
-            color: '#2fd18b',
-            textTransform: 'uppercase',
-          }}
-        >
-          {board.architecture || mcu?.architecture || 'BOARD'}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+          {isSimLive && simStatus === 'running' && (
+            <div
+              style={{
+                background: 'rgba(34, 197, 94, 0.16)',
+                border: '1px solid rgba(34, 197, 94, 0.45)',
+                borderRadius: 4,
+                padding: '2px 5px',
+                fontSize: 7.5,
+                fontWeight: 800,
+                color: '#4ade80',
+                letterSpacing: '0.5px',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 3,
+              }}
+            >
+              <span
+                style={{
+                  width: 5,
+                  height: 5,
+                  borderRadius: '50%',
+                  background: '#22c55e',
+                  boxShadow: '0 0 6px #22c55e',
+                }}
+              />
+              SIM
+            </div>
+          )}
+          <div
+            style={{
+              background: 'rgba(47, 209, 139, 0.1)',
+              border: '1px solid rgba(47, 209, 139, 0.3)',
+              boxShadow: 'inset 0 0 8px rgba(47, 209, 139, 0.1)',
+              borderRadius: 4,
+              padding: '2px 6px',
+              fontSize: 8,
+              fontWeight: 700,
+              color: '#2fd18b',
+              textTransform: 'uppercase',
+            }}
+          >
+            {board.architecture || mcu?.architecture || 'BOARD'}
+          </div>
         </div>
       </div>
 
@@ -309,6 +348,9 @@ export default function BoardNode({ id, data, selected }: NodeProps) {
                 if (!pinDef && !board.pins[pinId]) return null
                 const visuals = getPinVisuals(board.id, pinId, pinDef)
                 const pinLabel = pinDef?.label || pinId
+                const livePin = isSimLive ? getLivePinState(pinId) : undefined
+                const isLiveAnalog = livePin?.kind === 'analog'
+                const isLiveHigh = Boolean(livePin && !isLiveAnalog && livePin.value > 0)
 
                 return (
                   <div
@@ -340,6 +382,32 @@ export default function BoardNode({ id, data, selected }: NodeProps) {
                         {visuals.badge}
                       </span>
                     )}
+                    {livePin && (
+                      <span
+                        style={{
+                          fontSize: 6.5,
+                          fontWeight: 800,
+                          marginLeft: 4,
+                          padding: '1px 3px',
+                          borderRadius: 3,
+                          color: isLiveAnalog ? '#38bdf8' : isLiveHigh ? '#4ade80' : 'rgba(148, 163, 184, 0.65)',
+                          background: isLiveAnalog
+                            ? 'rgba(56, 189, 248, 0.16)'
+                            : isLiveHigh
+                              ? 'rgba(34, 197, 94, 0.18)'
+                              : 'rgba(148, 163, 184, 0.08)',
+                          border: `1px solid ${
+                            isLiveAnalog
+                              ? 'rgba(56, 189, 248, 0.4)'
+                              : isLiveHigh
+                                ? 'rgba(34, 197, 94, 0.45)'
+                                : 'rgba(148, 163, 184, 0.2)'
+                          }`,
+                        }}
+                      >
+                        {isLiveAnalog ? livePin.value : isLiveHigh ? 'HIGH' : 'LOW'}
+                      </span>
+                    )}
 
                     {/* Left Handle */}
                     <Handle
@@ -353,11 +421,17 @@ export default function BoardNode({ id, data, selected }: NodeProps) {
                         transform: 'translate(-50%, -50%)',
                         width: 9,
                         height: 9,
-                        background: '#0f172a',
-                        border: `2px solid ${visuals.handleColor}`,
+                        background: isLiveAnalog ? '#38bdf8' : isLiveHigh ? '#22c55e' : '#0f172a',
+                        border: `2px solid ${
+                          isLiveAnalog ? '#7dd3fc' : isLiveHigh ? '#86efac' : visuals.handleColor
+                        }`,
                         borderRadius: '50%',
                         flexShrink: 0,
-                        boxShadow: `0 0 6px ${visuals.handleGlow}`,
+                        boxShadow: isLiveAnalog
+                          ? '0 0 10px rgba(56, 189, 248, 0.8)'
+                          : isLiveHigh
+                            ? '0 0 10px rgba(34, 197, 94, 0.9)'
+                            : `0 0 6px ${visuals.handleGlow}`,
                         zIndex: 20,
                       }}
                     />
@@ -392,6 +466,9 @@ export default function BoardNode({ id, data, selected }: NodeProps) {
                 if (!pinDef && !board.pins[pinId]) return null
                 const visuals = getPinVisuals(board.id, pinId, pinDef)
                 const pinLabel = pinDef?.label || pinId
+                const livePin = isSimLive ? getLivePinState(pinId) : undefined
+                const isLiveAnalog = livePin?.kind === 'analog'
+                const isLiveHigh = Boolean(livePin && !isLiveAnalog && livePin.value > 0)
 
                 return (
                   <div
@@ -405,6 +482,32 @@ export default function BoardNode({ id, data, selected }: NodeProps) {
                       height: 20,
                     }}
                   >
+                    {livePin && (
+                      <span
+                        style={{
+                          fontSize: 6.5,
+                          fontWeight: 800,
+                          marginRight: 4,
+                          padding: '1px 3px',
+                          borderRadius: 3,
+                          color: isLiveAnalog ? '#38bdf8' : isLiveHigh ? '#4ade80' : 'rgba(148, 163, 184, 0.65)',
+                          background: isLiveAnalog
+                            ? 'rgba(56, 189, 248, 0.16)'
+                            : isLiveHigh
+                              ? 'rgba(34, 197, 94, 0.18)'
+                              : 'rgba(148, 163, 184, 0.08)',
+                          border: `1px solid ${
+                            isLiveAnalog
+                              ? 'rgba(56, 189, 248, 0.4)'
+                              : isLiveHigh
+                                ? 'rgba(34, 197, 94, 0.45)'
+                                : 'rgba(148, 163, 184, 0.2)'
+                          }`,
+                        }}
+                      >
+                        {isLiveAnalog ? livePin.value : isLiveHigh ? 'HIGH' : 'LOW'}
+                      </span>
+                    )}
                     {visuals.badge && (
                       <span
                         style={{
@@ -436,11 +539,17 @@ export default function BoardNode({ id, data, selected }: NodeProps) {
                         transform: 'translate(50%, -50%)',
                         width: 9,
                         height: 9,
-                        background: '#0f172a',
-                        border: `2px solid ${visuals.handleColor}`,
+                        background: isLiveAnalog ? '#38bdf8' : isLiveHigh ? '#22c55e' : '#0f172a',
+                        border: `2px solid ${
+                          isLiveAnalog ? '#7dd3fc' : isLiveHigh ? '#86efac' : visuals.handleColor
+                        }`,
                         borderRadius: '50%',
                         flexShrink: 0,
-                        boxShadow: `0 0 6px ${visuals.handleGlow}`,
+                        boxShadow: isLiveAnalog
+                          ? '0 0 10px rgba(56, 189, 248, 0.8)'
+                          : isLiveHigh
+                            ? '0 0 10px rgba(34, 197, 94, 0.9)'
+                            : `0 0 6px ${visuals.handleGlow}`,
                         zIndex: 20,
                       }}
                     />
