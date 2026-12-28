@@ -245,7 +245,7 @@ export default function SimulationPanel() {
           title="Step Forward"
           aria-label="Step Forward"
           style={{
-            background: 'rgba(255,255,255,0.05)',
+            background: 'var(--color-bg-hover)',
             border: '1px solid var(--color-border)',
             color: isRunning ? 'var(--color-text-dim)' : 'var(--color-text-bright)',
             fontSize: 11,
@@ -463,7 +463,7 @@ export default function SimulationPanel() {
           display: 'flex',
           alignItems: 'center',
           height: 32,
-          background: '#14171f',
+          background: 'var(--color-bg-elevated)',
           borderBottom: '1px solid var(--color-border)',
           padding: '0 8px',
           gap: 2,
@@ -600,7 +600,7 @@ export default function SimulationPanel() {
                         gap: 10,
                         padding: '7px 10px',
                         borderRadius: 5,
-                        background: 'rgba(255,255,255,0.025)',
+                        background: 'var(--color-bg-subtle)',
                         border: '1px solid var(--color-border)',
                         fontFamily: 'var(--font-mono)',
                       }}
@@ -711,7 +711,7 @@ export default function SimulationPanel() {
                     style={{
                       padding: '8px 10px',
                       borderRadius: 6,
-                      background: 'rgba(255,255,255,0.025)',
+                      background: 'var(--color-bg-subtle)',
                       border: '1px solid var(--color-border)',
                       display: 'flex',
                       flexDirection: 'column',
@@ -886,7 +886,7 @@ export default function SimulationPanel() {
                       justifyContent: 'space-between',
                       padding: '6px 10px',
                       borderRadius: 4,
-                      background: 'rgba(255,255,255,0.025)',
+                      background: 'var(--color-bg-subtle)',
                       border: '1px solid var(--color-border)',
                       fontSize: 11,
                       fontFamily: 'var(--font-mono)',
@@ -910,7 +910,7 @@ export default function SimulationPanel() {
           display: 'flex',
           flexDirection: 'column',
           borderTop: '1px solid var(--color-border)',
-          background: '#111318',
+          background: 'var(--color-bg-console)',
           fontFamily: 'var(--font-mono)',
         }}
       >
@@ -1006,7 +1006,7 @@ export default function SimulationPanel() {
             gap: 6,
             padding: '6px 8px',
             borderTop: '1px solid var(--color-border)',
-            background: '#0d0f14',
+            background: 'var(--color-bg-header)',
           }}
         >
           <input
