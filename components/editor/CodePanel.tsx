@@ -27,6 +27,7 @@ import {
 } from 'lucide-react'
 
 import { getBoard } from '@/lib/registry/boards'
+import { useSettingsStore } from '@/store/useSettingsStore'
 
 const MonacoEditor = dynamic(() => import('@monaco-editor/react'), { ssr: false })
 
@@ -74,6 +75,13 @@ export default function CodePanel({ onClose }: { onClose?: () => void }) {
   const [activeTab, setActiveTab] = useState<string>('ino')
   const [bottomTab, setBottomTab] = useState<'diagnostics' | 'dependencies'>('diagnostics')
   const [copied, setCopied] = useState(false)
+  const themePref = useSettingsStore((s) => s.settings.appearance.theme)
+  const isLightTheme =
+    themePref === 'light' ||
+    (themePref === 'system' &&
+      typeof window !== 'undefined' &&
+      !window.matchMedia('(prefers-color-scheme: dark)').matches)
+  const monacoTheme = isLightTheme ? 'light' : 'vs-dark'
 
   const boardId = project?.hardware?.boardId || project?.platform || ''
   const targetId = project?.hardware?.targetId || ''
@@ -357,7 +365,7 @@ export default function CodePanel({ onClose }: { onClose?: () => void }) {
       style={{
         width: '100%',
         height: '100%',
-        background: '#1a1a1a',
+        background: 'var(--color-bg-panel)',
         display: 'flex',
         flexDirection: 'column',
         overflow: 'hidden',
@@ -561,7 +569,7 @@ export default function CodePanel({ onClose }: { onClose?: () => void }) {
                   alignItems: 'center',
                   gap: 6,
                   padding: '5px 8px 5px 20px',
-                  background: activeTab === 'ino' ? '#2d2d2d' : 'transparent',
+                  background: activeTab === 'ino' ? 'var(--color-bg-hover)' : 'transparent',
                   border: 'none',
                   borderRadius: 4,
                   width: '100%',
@@ -586,7 +594,7 @@ export default function CodePanel({ onClose }: { onClose?: () => void }) {
                       alignItems: 'center',
                       gap: 6,
                       padding: '5px 8px 5px 20px',
-                      background: activeTab === tabKey ? '#2d2d2d' : 'transparent',
+                      background: activeTab === tabKey ? 'var(--color-bg-hover)' : 'transparent',
                       border: 'none',
                       borderRadius: 4,
                       width: '100%',
@@ -628,7 +636,7 @@ export default function CodePanel({ onClose }: { onClose?: () => void }) {
                           alignItems: 'center',
                           gap: 6,
                           padding: '5px 8px 5px 20px',
-                          background: activeTab === tabKey ? '#2d2d2d' : 'transparent',
+                          background: activeTab === tabKey ? 'var(--color-bg-hover)' : 'transparent',
                           border: 'none',
                           borderRadius: 4,
                           width: '100%',
@@ -671,7 +679,7 @@ export default function CodePanel({ onClose }: { onClose?: () => void }) {
                   alignItems: 'center',
                   gap: 6,
                   padding: '5px 8px 5px 20px',
-                  background: activeTab === 'json' ? '#2d2d2d' : 'transparent',
+                  background: activeTab === 'json' ? 'var(--color-bg-hover)' : 'transparent',
                   border: 'none',
                   borderRadius: 4,
                   width: '100%',
@@ -692,7 +700,7 @@ export default function CodePanel({ onClose }: { onClose?: () => void }) {
                   alignItems: 'center',
                   gap: 6,
                   padding: '5px 8px 5px 20px',
-                  background: activeTab === 'md' ? '#2d2d2d' : 'transparent',
+                  background: activeTab === 'md' ? 'var(--color-bg-hover)' : 'transparent',
                   border: 'none',
                   borderRadius: 4,
                   width: '100%',
@@ -710,12 +718,12 @@ export default function CodePanel({ onClose }: { onClose?: () => void }) {
           )}
 
           {/* Right Editor Area */}
-          <div style={{ flex: 1, display: 'flex', flexDirection: 'column', background: '#1e1e1e', minWidth: 0 }}>
+          <div style={{ flex: 1, display: 'flex', flexDirection: 'column', background: 'var(--color-bg-base)', minWidth: 0 }}>
             {/* Editor File Tabs Row */}
             <div
               style={{
                 display: 'flex',
-                background: '#151515',
+                background: 'var(--color-bg-header)',
                 borderBottom: '1px solid var(--color-border)',
                 height: 30,
                 userSelect: 'none',
@@ -731,7 +739,7 @@ export default function CodePanel({ onClose }: { onClose?: () => void }) {
                     alignItems: 'center',
                     gap: 6,
                     padding: '0 14px',
-                    background: activeTab === tab.key ? '#1e1e1e' : '#151515',
+                    background: activeTab === tab.key ? 'var(--color-bg-base)' : 'var(--color-bg-header)',
                     borderRight: '1px solid var(--color-border)',
                     borderTop: activeTab === tab.key ? '2px solid var(--color-accent)' : 'none',
                     fontSize: 11,
@@ -754,7 +762,7 @@ export default function CodePanel({ onClose }: { onClose?: () => void }) {
                 <MonacoEditor
                   height="100%"
                   language="cpp"
-                  theme="vs-dark"
+                  theme={monacoTheme}
                   value={
                     generatedSketch.main ||
                     (compileResult && !compileResult.success
@@ -777,7 +785,7 @@ export default function CodePanel({ onClose }: { onClose?: () => void }) {
                 <MonacoEditor
                   height="100%"
                   language="cpp"
-                  theme="vs-dark"
+                  theme={monacoTheme}
                   value={generatedSketch.files[activeTab.slice(3)] || ''}
                   onChange={(val) => {
                     const fnFile = activeTab.slice(3)
@@ -801,7 +809,7 @@ export default function CodePanel({ onClose }: { onClose?: () => void }) {
                 <MonacoEditor
                   height="100%"
                   language={getLanguageForFile(activeTab.slice(9))}
-                  theme="vs-dark"
+                  theme={monacoTheme}
                   value={manifestFiles[activeTab.slice(9)] || ''}
                   options={{
                     fontSize: 12,
@@ -818,7 +826,7 @@ export default function CodePanel({ onClose }: { onClose?: () => void }) {
                 <MonacoEditor
                   height="100%"
                   language="json"
-                  theme="vs-dark"
+                  theme={monacoTheme}
                   value={getDiagramJson()}
                   options={{
                     fontSize: 12,
@@ -834,7 +842,7 @@ export default function CodePanel({ onClose }: { onClose?: () => void }) {
                 <MonacoEditor
                   height="100%"
                   language="markdown"
-                  theme="vs-dark"
+                  theme={monacoTheme}
                   value={getWiringGuide()}
                   options={{
                     fontSize: 12,
@@ -853,7 +861,7 @@ export default function CodePanel({ onClose }: { onClose?: () => void }) {
             <div
               style={{
                 height: 195,
-                background: '#151515',
+                background: 'var(--color-bg-header)',
                 borderTop: '1px solid var(--color-border)',
                 display: 'flex',
                 flexDirection: 'column',
@@ -868,7 +876,7 @@ export default function CodePanel({ onClose }: { onClose?: () => void }) {
                   justifyContent: 'space-between',
                   padding: '0 12px',
                   height: 30,
-                  background: '#1a1a1a',
+                  background: 'var(--color-bg-panel)',
                   borderBottom: '1px solid var(--color-border)',
                   fontSize: 10.5,
                   userSelect: 'none',
@@ -882,7 +890,7 @@ export default function CodePanel({ onClose }: { onClose?: () => void }) {
                       alignItems: 'center',
                       gap: 5,
                       padding: '4px 10px',
-                      background: bottomTab === 'diagnostics' ? '#252525' : 'transparent',
+                      background: bottomTab === 'diagnostics' ? 'var(--color-bg-hover)' : 'transparent',
                       border: 'none',
                       borderBottom:
                         bottomTab === 'diagnostics' ? '2px solid var(--color-accent)' : '2px solid transparent',
@@ -910,7 +918,7 @@ export default function CodePanel({ onClose }: { onClose?: () => void }) {
                       alignItems: 'center',
                       gap: 5,
                       padding: '4px 10px',
-                      background: bottomTab === 'dependencies' ? '#252525' : 'transparent',
+                      background: bottomTab === 'dependencies' ? 'var(--color-bg-hover)' : 'transparent',
                       border: 'none',
                       borderBottom:
                         bottomTab === 'dependencies' ? '2px solid var(--color-accent)' : '2px solid transparent',
@@ -1176,6 +1184,13 @@ export function InlineCodeEditor() {
   const [content, setContent] = useState<string>('')
   const [language, setLanguage] = useState<string>('cpp')
   const [filename, setFilename] = useState<string>('sketch.ino')
+  const themePref = useSettingsStore((s) => s.settings.appearance.theme)
+  const isLightTheme =
+    themePref === 'light' ||
+    (themePref === 'system' &&
+      typeof window !== 'undefined' &&
+      !window.matchMedia('(prefers-color-scheme: dark)').matches)
+  const monacoTheme = isLightTheme ? 'light' : 'vs-dark'
 
   useEffect(() => {
     try {
@@ -1268,7 +1283,7 @@ export function InlineCodeEditor() {
         height: '100%',
         display: 'flex',
         flexDirection: 'column',
-        background: '#1e1e1e',
+        background: 'var(--color-bg-base)',
         overflow: 'hidden',
       }}
     >
@@ -1301,7 +1316,7 @@ export function InlineCodeEditor() {
         <MonacoEditor
           height="100%"
           language={language}
-          theme="vs-dark"
+          theme={monacoTheme}
           value={content}
           options={{
             readOnly: true,
