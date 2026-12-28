@@ -91,9 +91,9 @@ export default function PreferencesModal() {
           height: '85vh',
           maxHeight: 720,
           background: 'var(--color-bg-panel)',
-          border: '1px solid #232a3b',
+          border: '1px solid var(--color-border)',
           borderRadius: 12,
-          boxShadow: '0 20px 60px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.08)',
+          boxShadow: '0 20px 60px var(--color-shadow), 0 0 0 1px var(--color-border-subtle)',
           display: 'flex',
           flexDirection: 'column',
           overflow: 'hidden',
@@ -151,7 +151,7 @@ export default function PreferencesModal() {
           <div
             style={{
               width: 210,
-              background: 'rgba(17, 20, 28, 0.6)',
+              background: 'var(--color-bg-elevated)',
               borderRight: '1px solid var(--color-border)',
               padding: '12px 8px',
               display: 'flex',
@@ -179,7 +179,7 @@ export default function PreferencesModal() {
                     borderRadius: 6,
                     border: 'none',
                     background: isActive ? 'rgba(95, 163, 255, 0.14)' : 'transparent',
-                    color: isActive ? '#ffffff' : 'var(--color-text-normal)',
+                    color: isActive ? 'var(--color-text-bright)' : 'var(--color-text-normal)',
                     fontSize: 11.5,
                     fontWeight: isActive ? 700 : 500,
                     cursor: 'pointer',
@@ -190,7 +190,7 @@ export default function PreferencesModal() {
                   }}
                   onMouseEnter={e => {
                     if (!isActive) {
-                      e.currentTarget.style.background = 'rgba(255, 255, 255, 0.04)'
+                      e.currentTarget.style.background = 'var(--color-bg-hover)'
                       e.currentTarget.style.color = 'var(--color-text-bright)'
                     }
                   }}
