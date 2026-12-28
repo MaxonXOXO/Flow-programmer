@@ -35,12 +35,8 @@ export default function TopBar({
     subflowInstances,
     activePackageId,
     showSidebar,
-    showGrid,
-    showMinimap,
     showProperties,
     toggleSidebar,
-    toggleGrid,
-    toggleMinimap,
     toggleProperties,
     undo,
     redo,
@@ -50,6 +46,8 @@ export default function TopBar({
     deleteSelectedNode,
     loadProjectState
   } = useFlowStore()
+  const showGrid = useSettingsStore((s) => s.settings.canvas.showGrid)
+  const showMinimap = useSettingsStore((s) => s.settings.editor.showMinimap)
   const [activeMenu, setActiveMenu] = useState<string | null>(null)
 
   // Keyboard shortcut listeners for Undo / Redo / Cut / Copy / Paste / Delete
@@ -178,9 +176,9 @@ export default function TopBar({
     } else if (action === 'Toggle Sidebar') {
       toggleSidebar()
     } else if (action === 'Toggle Grid') {
-      toggleGrid()
+      useSettingsStore.getState().updateSetting('canvas', 'showGrid', !showGrid)
     } else if (action === 'Toggle Minimap') {
-      toggleMinimap()
+      useSettingsStore.getState().updateSetting('editor', 'showMinimap', !showMinimap)
     } else if (action === 'Toggle Properties') {
       toggleProperties()
     } else if (action === 'Code & Build') {
@@ -268,7 +266,7 @@ export default function TopBar({
               onClick={() => setActiveMenu(activeMenu === menuName ? null : menuName)}
               onMouseEnter={() => activeMenu && setActiveMenu(menuName)}
               style={{
-                background: activeMenu === menuName ? '#3a3a3a' : 'transparent',
+                background: activeMenu === menuName ? 'var(--color-bg-hover)' : 'transparent',
                 border: 'none',
                 color: activeMenu === menuName ? 'var(--color-text-bright)' : 'var(--color-text-normal)',
                 fontSize: 11,
@@ -290,11 +288,11 @@ export default function TopBar({
                   position: 'absolute',
                   top: 26,
                   left: 0,
-                  background: 'rgba(23, 26, 33, 0.95)',
+                  background: 'var(--color-dropdown-bg)',
                   backdropFilter: 'blur(16px)',
-                  border: '1px solid rgba(255, 255, 255, 0.08)',
+                  border: '1px solid var(--color-border)',
                   borderRadius: 6,
-                  boxShadow: '0 12px 32px rgba(0, 0, 0, 0.5)',
+                  boxShadow: '0 12px 32px var(--color-shadow)',
                   minWidth: 165,
                   zIndex: 20,
                   padding: '4px 0',
@@ -409,7 +407,7 @@ export default function TopBar({
               display: 'flex',
               alignItems: 'center',
               gap: 6,
-              background: 'rgba(255, 255, 255, 0.03)',
+              background: 'var(--color-bg-subtle)',
               borderRadius: 4,
               padding: '4px 10px',
               fontSize: 11,
@@ -438,7 +436,7 @@ export default function TopBar({
             }
           }}
           style={{
-            background: 'rgba(255, 255, 255, 0.04)',
+            background: 'var(--color-bg-subtle)',
             border: 'none',
             color: 'var(--color-text-normal)',
             fontSize: 11,
@@ -452,11 +450,11 @@ export default function TopBar({
             whiteSpace: 'nowrap',
           }}
           onMouseEnter={e => {
-            e.currentTarget.style.background = 'rgba(255, 255, 255, 0.08)'
+            e.currentTarget.style.background = 'var(--color-bg-hover)'
             e.currentTarget.style.color = 'var(--color-text-bright)'
           }}
           onMouseLeave={e => {
-            e.currentTarget.style.background = 'rgba(255, 255, 255, 0.04)'
+            e.currentTarget.style.background = 'var(--color-bg-subtle)'
             e.currentTarget.style.color = 'var(--color-text-normal)'
           }}
         >
@@ -478,7 +476,7 @@ export default function TopBar({
         <button
           onClick={onCodeOpen}
           style={{
-            background: 'rgba(255, 255, 255, 0.04)',
+            background: 'var(--color-bg-subtle)',
             border: 'none',
             color: 'var(--color-text-normal)',
             fontSize: 11,
@@ -491,11 +489,11 @@ export default function TopBar({
             transition: 'all 0.15s',
           }}
           onMouseEnter={e => {
-            e.currentTarget.style.background = 'rgba(255, 255, 255, 0.08)'
+            e.currentTarget.style.background = 'var(--color-bg-hover)'
             e.currentTarget.style.color = 'var(--color-text-bright)'
           }}
           onMouseLeave={e => {
-            e.currentTarget.style.background = 'rgba(255, 255, 255, 0.04)'
+            e.currentTarget.style.background = 'var(--color-bg-subtle)'
             e.currentTarget.style.color = 'var(--color-text-normal)'
           }}
         >
