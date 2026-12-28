@@ -1,6 +1,7 @@
 'use client'
 
 import React, { useState } from 'react'
+import { useSettingsStore } from '@/store/useSettingsStore'
 
 interface SettingsCardProps {
   title?: string
@@ -26,23 +27,33 @@ export default function SettingsCard({
   style,
 }: SettingsCardProps) {
   const [isHovered, setIsHovered] = useState(false)
+  const searchQuery = useSettingsStore((s) => s.searchQuery)
+
+  const trimmedQuery = searchQuery.trim().toLowerCase()
+  if (trimmedQuery) {
+    const haystack = `${title || ''} ${description || ''} ${badge || ''}`.toLowerCase()
+    if (!haystack.includes(trimmedQuery)) {
+      return null
+    }
+  }
 
   return (
     <div
+      data-settings-card="true"
       onMouseEnter={() => !disabled && setIsHovered(true)}
       onMouseLeave={() => !disabled && setIsHovered(false)}
       style={{
         position: 'relative',
         background: disabled
-          ? 'rgba(18, 21, 28, 0.45)'
+          ? 'var(--color-bg-subtle)'
           : isHovered
-          ? 'rgba(28, 33, 44, 0.85)'
-          : 'rgba(21, 24, 32, 0.7)',
+          ? 'var(--color-bg-hover)'
+          : 'var(--color-bg-elevated)',
         border: disabled
-          ? '1px dashed rgba(255, 255, 255, 0.06)'
+          ? '1px dashed var(--color-border)'
           : isHovered
           ? '1px solid rgba(95, 163, 255, 0.35)'
-          : '1px solid rgba(255, 255, 255, 0.07)',
+          : '1px solid var(--color-border)',
         borderRadius: 8,
         padding: '14px 16px',
         display: 'flex',
@@ -53,8 +64,8 @@ export default function SettingsCard({
         pointerEvents: disabled ? 'none' : 'auto',
         transform: isHovered && !disabled ? 'translateY(-1px)' : 'none',
         boxShadow: isHovered && !disabled
-          ? '0 6px 16px rgba(0, 0, 0, 0.45)'
-          : '0 2px 6px rgba(0, 0, 0, 0.2)',
+          ? '0 6px 16px var(--color-shadow)'
+          : '0 2px 6px var(--color-shadow)',
         transition: 'all 0.15s cubic-bezier(0.16, 1, 0.3, 1)',
         ...style,
       }}
