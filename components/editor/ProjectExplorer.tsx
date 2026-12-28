@@ -142,7 +142,7 @@ export default function ProjectExplorer() {
         />
 
         {sections.root && (
-          <div style={{ marginLeft: 12, paddingLeft: 6, paddingTop: 6, borderLeft: '1px solid rgba(255, 255, 255, 0.08)', display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div style={{ marginLeft: 12, paddingLeft: 6, paddingTop: 6, borderLeft: '1px solid var(--color-border)', display: 'flex', flexDirection: 'column', gap: 12 }}>
             
             {/* ==========================================
                 1. HARDWARE (SCHEMATIC)
@@ -156,7 +156,7 @@ export default function ProjectExplorer() {
                 depth={1}
               />
               {sections.hardware && (
-                <div style={{ marginLeft: 12, paddingLeft: 6, paddingTop: 4, paddingBottom: 4, borderLeft: '1px solid rgba(255, 255, 255, 0.08)', display: 'flex', flexDirection: 'column', gap: 2 }}>
+                <div style={{ marginLeft: 12, paddingLeft: 6, paddingTop: 4, paddingBottom: 4, borderLeft: '1px solid var(--color-border)', display: 'flex', flexDirection: 'column', gap: 2 }}>
                   {/* Target Board Node */}
                   <TreeItem
                     title={activeBoardTitle}
@@ -217,7 +217,7 @@ export default function ProjectExplorer() {
                 depth={1}
               />
               {sections.logic && (
-                <div style={{ marginLeft: 12, paddingLeft: 6, paddingTop: 4, paddingBottom: 4, borderLeft: '1px solid rgba(255, 255, 255, 0.08)', display: 'flex', flexDirection: 'column', gap: 2 }}>
+                <div style={{ marginLeft: 12, paddingLeft: 6, paddingTop: 4, paddingBottom: 4, borderLeft: '1px solid var(--color-border)', display: 'flex', flexDirection: 'column', gap: 2 }}>
                   {/* Main Flow Header / Item */}
                   <TreeItem
                     title="Main Flow"
@@ -238,7 +238,7 @@ export default function ProjectExplorer() {
 
                   {/* Nested Main Flow Nodes */}
                   {sections.mainFlowNodes && flowNodes.length > 0 && (
-                    <div style={{ marginLeft: 12, paddingLeft: 6, paddingTop: 3, paddingBottom: 3, borderLeft: '1px solid rgba(255, 255, 255, 0.08)', display: 'flex', flexDirection: 'column', gap: 2 }}>
+                    <div style={{ marginLeft: 12, paddingLeft: 6, paddingTop: 3, paddingBottom: 3, borderLeft: '1px solid var(--color-border)', display: 'flex', flexDirection: 'column', gap: 2 }}>
                       {flowNodes.map(node => {
                         const label = (node.data as any)?.label || (node.data as any)?.params?.name || node.id
                         const icon = getFlowNodeIcon(node)
@@ -280,7 +280,7 @@ export default function ProjectExplorer() {
                 depth={1}
               />
               {sections.functions && (
-                <div style={{ marginLeft: 12, paddingLeft: 6, paddingTop: 4, paddingBottom: 4, borderLeft: '1px solid rgba(255, 255, 255, 0.08)', display: 'flex', flexDirection: 'column', gap: 2 }}>
+                <div style={{ marginLeft: 12, paddingLeft: 6, paddingTop: 4, paddingBottom: 4, borderLeft: '1px solid var(--color-border)', display: 'flex', flexDirection: 'column', gap: 2 }}>
                   {functionNodes.length === 0 ? (
                     <div style={{ padding: '5px 8px', color: 'var(--color-text-dim)', fontSize: 11.5, fontStyle: 'italic' }}>
                       (No subflows defined)
@@ -314,7 +314,7 @@ export default function ProjectExplorer() {
 
                           {/* Subflow Child Nodes */}
                           {isExpanded && childNodes.length > 0 && (
-                            <div style={{ marginLeft: 12, paddingLeft: 6, paddingTop: 3, paddingBottom: 3, borderLeft: '1px solid rgba(255, 255, 255, 0.08)', display: 'flex', flexDirection: 'column', gap: 2 }}>
+                            <div style={{ marginLeft: 12, paddingLeft: 6, paddingTop: 3, paddingBottom: 3, borderLeft: '1px solid var(--color-border)', display: 'flex', flexDirection: 'column', gap: 2 }}>
                               {childNodes.map(cn => {
                                 const label = (cn.data as any)?.label || (cn.data as any)?.params?.name || cn.id
                                 const icon = getFlowNodeIcon(cn)
@@ -360,7 +360,7 @@ export default function ProjectExplorer() {
                 depth={1}
               />
               {sections.packages && (
-                <div style={{ marginLeft: 12, paddingLeft: 6, paddingTop: 4, paddingBottom: 4, borderLeft: '1px solid rgba(255, 255, 255, 0.08)', display: 'flex', flexDirection: 'column', gap: 2 }}>
+                <div style={{ marginLeft: 12, paddingLeft: 6, paddingTop: 4, paddingBottom: 4, borderLeft: '1px solid var(--color-border)', display: 'flex', flexDirection: 'column', gap: 2 }}>
                   {packageList.length === 0 ? (
                     <div style={{ padding: '5px 8px', color: 'var(--color-text-dim)', fontSize: 11.5 }}>
                       (Standard Libraries)
@@ -407,7 +407,7 @@ export default function ProjectExplorer() {
                 depth={1}
               />
               {sections.generated && (
-                <div style={{ marginLeft: 12, paddingLeft: 6, paddingTop: 4, paddingBottom: 4, borderLeft: '1px solid rgba(255, 255, 255, 0.08)', display: 'flex', flexDirection: 'column', gap: 2 }}>
+                <div style={{ marginLeft: 12, paddingLeft: 6, paddingTop: 4, paddingBottom: 4, borderLeft: '1px solid var(--color-border)', display: 'flex', flexDirection: 'column', gap: 2 }}>
                   <TreeItem
                     title="sketch.ino"
                     icon={<FileCode className="w-4 h-4 text-[#f97316]" />}
@@ -486,7 +486,7 @@ function TreeFolderHeader({
         borderRadius: 5,
         transition: 'background 0.1s',
       }}
-      onMouseEnter={e => { e.currentTarget.style.background = 'rgba(255, 255, 255, 0.05)' }}
+      onMouseEnter={e => { e.currentTarget.style.background = 'var(--color-bg-hover)' }}
       onMouseLeave={e => { e.currentTarget.style.background = 'transparent' }}
     >
       <span style={{ color: 'var(--color-text-dim)', display: 'flex', alignItems: 'center' }}>
@@ -496,7 +496,7 @@ function TreeFolderHeader({
       <span style={{
         fontSize: depth === 0 ? 13 : 12.5,
         fontWeight: depth === 0 ? 750 : 650,
-        color: depth === 0 ? '#f8fafc' : 'var(--color-text-bright)',
+        color: depth === 0 ? 'var(--color-text-bright)' : 'var(--color-text-bright)',
       }}>
         {title}
       </span>
@@ -505,7 +505,7 @@ function TreeFolderHeader({
           style={{
             fontSize: 9.5,
             fontWeight: 700,
-            background: 'rgba(255, 255, 255, 0.07)',
+            background: 'var(--color-bg-hover)',
             color: 'var(--color-text-dim)',
             padding: '1px 6px',
             borderRadius: 8,
@@ -547,14 +547,14 @@ function TreeItem({
         borderRadius: 5,
         cursor: 'pointer',
         background: isActive ? 'rgba(56, 189, 248, 0.16)' : 'transparent',
-        color: isActive ? '#ffffff' : 'var(--color-text-normal)',
+        color: isActive ? 'var(--color-text-bright)' : 'var(--color-text-normal)',
         fontWeight: isActive ? 600 : 450,
         fontSize: 12,
         transition: 'all 0.1s ease',
       }}
       onMouseEnter={e => {
         if (!isActive) {
-          e.currentTarget.style.background = 'rgba(255, 255, 255, 0.05)'
+          e.currentTarget.style.background = 'var(--color-bg-hover)'
           e.currentTarget.style.color = 'var(--color-text-bright)'
         }
       }}
