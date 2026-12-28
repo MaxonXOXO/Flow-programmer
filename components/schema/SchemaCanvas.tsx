@@ -10,6 +10,7 @@ import {
   Connection,
   addEdge,
   ConnectionMode,
+  ConnectionLineType,
   ReactFlowProvider,
   useReactFlow,
   useUpdateNodeInternals,
@@ -17,6 +18,8 @@ import {
 import '@xyflow/react/dist/style.css'
 import { useFlowStore } from '@/store/userFlowStore'
 import { usePanelStore } from '@/store/usePanelStore'
+import { useSettingsStore } from '@/store/useSettingsStore'
+import { useSimulationStore } from '@/store/useSimulationStore'
 import { isBoardSchemaNode, generateDeterministicInstanceName } from '@/store/nodeIdentity'
 import { resolveCanonicalPackageId, instantiatePackageGraph } from '@/lib/packages/packageGraphInstantiator'
 import UnoNode from './UnoNode'
@@ -40,11 +43,28 @@ function SchemaCanvasInner() {
     setSelectedNode,
     addSchemaNode,
     deleteSchemaNode,
-    showGrid,
     openComponentPackage,
     openSubflowDocument,
     pushHistory
   } = useFlowStore()
+
+  const canvasSettings = useSettingsStore((s) => s.settings.canvas)
+  const liveGpioPreview = useSettingsStore((s) => s.settings.simulation.liveGpioPreview)
+  const simStatus = useSimulationStore((s) => s.status)
+  const pinStates = useSimulationStore((s) => s.pinStates)
+  const showGrid = canvasSettings.showGrid
+  const mappedEdgeType =
+    canvasSettings.edgeStyle === 'smoothstep'
+      ? 'smoothstep'
+      : canvasSettings.edgeStyle === 'straight'
+        ? 'straight'
+        : 'default'
+  const mappedConnectionLineType =
+    canvasSettings.edgeStyle === 'smoothstep'
+      ? ConnectionLineType.SmoothStep
+      : canvasSettings.edgeStyle === 'straight'
+        ? ConnectionLineType.Straight
+        : ConnectionLineType.Bezier
 
   const { screenToFlowPosition, setViewport, fitView, getZoom, setCenter } = useReactFlow()
   const focusTarget = useFlowStore(s => s.focusTarget)
@@ -110,9 +130,40 @@ function SchemaCanvasInner() {
   }), [])
 
   const defaultEdgeOptions = useMemo(() => ({
+    type: mappedEdgeType,
     style: { strokeWidth: 2.5, stroke: '#5fa3ff', zIndex: 1000 },
     zIndex: 1000,
-  }), [])
+  }), [mappedEdgeType])
+
+  const renderedEdges = useMemo(() => {
+    const isSimLive = liveGpioPreview && (simStatus === 'running' || simStatus === 'paused')
+    if (!isSimLive) return schemaEdges
+
+    return schemaEdges.map((edge) => {
+      const sh = edge.sourceHandle || ''
+      const th = edge.targetHandle || ''
+      const pinState =
+        pinStates[sh] ||
+        pinStates[sh.replace(/^D/i, '')] ||
+        pinStates[th] ||
+        pinStates[th.replace(/^D/i, '')]
+
+      if (pinState && pinState.value > 0) {
+        const strokeColor = pinState.kind === 'analog' ? '#38bdf8' : '#22c55e'
+        return {
+          ...edge,
+          animated: true,
+          style: {
+            ...(edge.style || {}),
+            stroke: strokeColor,
+            strokeWidth: 3,
+            zIndex: 1000,
+          },
+        }
+      }
+      return edge
+    })
+  }, [schemaEdges, pinStates, simStatus, liveGpioPreview])
 
   const onConnect = useCallback(
     (connection: Connection) => {
@@ -299,7 +350,7 @@ function SchemaCanvasInner() {
     >
       <ReactFlow
         nodes={schemaNodes}
-        edges={schemaEdges}
+        edges={renderedEdges}
         nodeTypes={nodeTypes}
         onNodesChange={onSchemaNodesChange}
         onEdgesChange={onSchemaEdgesChange}
@@ -322,11 +373,14 @@ function SchemaCanvasInner() {
         connectionMode={ConnectionMode.Loose}
         elevateEdgesOnSelect={true}
         defaultEdgeOptions={defaultEdgeOptions}
+        connectionLineType={mappedConnectionLineType}
+        snapToGrid={canvasSettings.snapToGrid}
+        snapGrid={[canvasSettings.gridDensity, canvasSettings.gridDensity]}
         proOptions={{ hideAttribution: true }}
         fitView
         style={{ background: 'var(--color-bg-base)' }}
       >
-        {showGrid && <Background variant={BackgroundVariant.Lines} gap={20} size={1} color="rgba(255,255,255,0.03)" />}
+        {showGrid && <Background variant={BackgroundVariant.Lines} gap={canvasSettings.gridDensity} size={1} color="var(--color-canvas-grid)" />}
         <Controls
           showInteractive={false}
           style={{ background: 'var(--color-bg-panel)', border: '1px solid var(--color-border)', color: 'var(--color-text-normal)' }}
