@@ -65,19 +65,18 @@ export default function CustomSelect({
         onClick={() => toggleOpen(!isOpen)}
         style={{
           width: '100%',
-          background: 'rgba(0, 0, 0, 0.25)',
-          border: isOpen ? '1px solid var(--color-border-focus)' : '1px solid rgba(255, 255, 255, 0.08)',
-          borderRadius: 4,
+          background: 'var(--color-bg-input)',
+          border: isOpen ? '1px solid var(--color-border-focus)' : '1px solid var(--color-border)',
+          borderRadius: 5,
           padding: '5px 8px',
           color: selectedOption ? 'var(--color-text-bright)' : 'var(--color-text-dim)',
-          fontSize: 11,
+          fontSize: 11.5,
           fontWeight: 500,
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
           cursor: 'pointer',
-          outline: 'none',
-          transition: 'all 0.15s ease',
+          transition: 'border-color 140ms ease, box-shadow 140ms ease',
           boxShadow: isOpen ? '0 0 0 1px var(--color-border-focus)' : 'none',
         }}
       >
@@ -98,16 +97,17 @@ export default function CustomSelect({
       {/* Options Dropdown */}
       {isOpen && (
         <div
+          role="listbox"
           style={{
             position: 'absolute',
             top: 'calc(100% + 4px)',
             left: 0,
             right: 0,
             minWidth: '100%',
-            background: '#0d1017',
-            border: '1px solid rgba(255, 255, 255, 0.14)',
+            background: 'var(--color-dropdown-bg)',
+            border: '1px solid var(--color-border)',
             borderRadius: 6,
-            boxShadow: '0 16px 40px rgba(0, 0, 0, 0.95)',
+            boxShadow: '0 12px 32px var(--color-shadow)',
             zIndex: dropdownZIndex,
             maxHeight: 200,
             overflowY: 'auto',
@@ -120,41 +120,35 @@ export default function CustomSelect({
           {options.map((opt) => {
             const isSelected = opt.value === value
             return (
-              <div
+              <button
+                type="button"
+                role="option"
+                aria-selected={isSelected}
                 key={opt.value}
                 onClick={() => {
                   onChange(opt.value)
                   toggleOpen(false)
                 }}
+                className={!isSelected ? 'ui-menu-item' : undefined}
                 style={{
+                  width: '100%',
+                  textAlign: 'left',
+                  border: 'none',
                   padding: '6px 8px',
                   borderRadius: 4,
-                  fontSize: 11,
+                  fontSize: 11.5,
                   fontWeight: isSelected ? 600 : 400,
-                  color: isSelected ? '#60a5fa' : 'var(--color-text-normal)',
-                  background: isSelected ? 'rgba(59, 130, 246, 0.15)' : 'transparent',
+                  color: isSelected ? 'var(--color-accent)' : 'var(--color-text-normal)',
+                  background: isSelected ? 'var(--color-accent-dim)' : 'transparent',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
                   cursor: 'pointer',
-                  transition: 'background 0.12s, color 0.12s',
-                }}
-                onMouseEnter={(e) => {
-                  if (!isSelected) {
-                    e.currentTarget.style.background = 'var(--color-accent)'
-                    e.currentTarget.style.color = '#ffffff'
-                  }
-                }}
-                onMouseLeave={(e) => {
-                  if (!isSelected) {
-                    e.currentTarget.style.background = 'transparent'
-                    e.currentTarget.style.color = 'var(--color-text-normal)'
-                  }
                 }}
               >
                 <span>{opt.label}</span>
-                {isSelected && <Check className="w-3.5 h-3.5 text-[#60a5fa]" />}
-              </div>
+                {isSelected && <Check className="w-3.5 h-3.5" style={{ color: 'var(--color-accent)' }} />}
+              </button>
             )
           })}
         </div>

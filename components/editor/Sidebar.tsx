@@ -125,6 +125,16 @@ function getLucideIcon(emoji: string, color: string = 'currentColor') {
   }
 }
 
+const SCHEMA_CATEGORY_COLORS: Record<string, string> = {
+  sensor: '#10b981',
+  actuator: '#14b8a6',
+  motor_driver: '#f97316',
+  display: '#a855f7',
+  communication: '#38bdf8',
+  comms: '#38bdf8',
+  power: '#f59e0b',
+}
+
 export default function Sidebar() {
   const { activeCanvas, activeSidebarPanel } = useFlowStore()
   const [search, setSearch] = useState('')
@@ -240,40 +250,31 @@ export default function Sidebar() {
           display: 'flex',
           alignItems: 'center',
         }}>
-          <Search className="w-3.5 h-3.5 text-[#555] absolute left-2 pointer-events-none" />
+          <Search className="w-3.5 h-3.5 absolute left-2 pointer-events-none" style={{ color: 'var(--color-text-dim)' }} />
           <input
             type="text"
             value={search}
             onChange={e => setSearch(e.target.value)}
             placeholder={activeCanvas === 'schema' ? 'Search components...' : 'Search nodes...'}
+            className="ui-field"
             style={{
-              width: '100%',
-              background: 'rgba(0, 0, 0, 0.25)',
-              border: 'none',
-              borderRadius: 4,
               padding: '5px 8px 5px 26px',
-              fontSize: 11,
-              color: 'var(--color-text-bright)',
-              outline: 'none',
-              transition: 'all 0.15s',
+              fontSize: 12,
+              borderRadius: 5,
             }}
-            onFocus={e => { e.currentTarget.style.boxShadow = '0 0 0 1px var(--color-border-focus)' }}
-            onBlur={e => { e.currentTarget.style.boxShadow = 'none' }}
           />
           {search && (
             <button 
+              type="button"
               onClick={() => setSearch('')}
+              aria-label="Clear search"
+              className="ui-icon-btn"
               style={{
                 position: 'absolute',
-                right: 8,
-                background: 'transparent',
-                border: 'none',
-                color: '#555',
+                right: 6,
                 fontSize: 10,
-                cursor: 'pointer',
+                padding: '2px 4px',
               }}
-              onMouseEnter={e => e.currentTarget.style.color = '#888'}
-              onMouseLeave={e => e.currentTarget.style.color = '#555'}
             >
               ✕
             </button>
@@ -292,31 +293,18 @@ export default function Sidebar() {
           return (
             <div key={section.section} style={{ marginBottom: 6 }}>
               {/* Collapsible Section Header */}
-              <div 
+              <button
+                type="button"
                 onClick={() => toggleSection(section.section)}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  padding: '8px 12px 6px',
-                  cursor: 'pointer',
-                  fontSize: 10,
-                  fontWeight: 700,
-                  letterSpacing: '1px',
-                  color: 'var(--color-text-dim)',
-                  textTransform: 'uppercase',
-                  fontFamily: 'var(--font-sans)',
-                }}
-                onMouseEnter={e => e.currentTarget.style.color = 'var(--color-text-normal)'}
-                onMouseLeave={e => e.currentTarget.style.color = 'var(--color-text-dim)'}
+                className="ui-sidebar-section-header"
               >
                 <span>{section.section}</span>
                 {isCollapsed ? (
-                  <ChevronRight className="w-3.5 h-3.5 text-[#555]" />
+                  <ChevronRight className="w-3.5 h-3.5" style={{ color: 'var(--color-text-dim)' }} />
                 ) : (
-                  <ChevronDown className="w-3.5 h-3.5 text-[#555]" />
+                  <ChevronDown className="w-3.5 h-3.5" style={{ color: 'var(--color-text-dim)' }} />
                 )}
-              </div>
+              </button>
 
               {/* Section Nodes */}
               {!isCollapsed && (
@@ -326,37 +314,17 @@ export default function Sidebar() {
                       key={node.label}
                       draggable
                       onDragStart={(e) => onDragStart(e, node)}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 8,
-                        padding: '6px 12px',
-                        margin: '1px 6px',
-                        borderRadius: 4,
-                        cursor: 'grab',
-                        fontSize: 11.5,
-                        color: 'var(--color-text-normal)',
-                        transition: 'all 0.1s ease-in-out',
-                        position: 'relative',
-                      }}
-                      onMouseEnter={e => {
-                        e.currentTarget.style.background = 'rgba(255, 255, 255, 0.04)'
-                        e.currentTarget.style.color = 'var(--color-text-bright)'
-                      }}
-                      onMouseLeave={e => {
-                        e.currentTarget.style.background = 'transparent'
-                        e.currentTarget.style.color = 'var(--color-text-normal)'
-                      }}
+                      className="ui-sidebar-node"
                     >
                       {/* Drag Grip handle */}
-                      <GripVertical className="w-3.5 h-3.5 text-[#444] opacity-40 mr-[-2px] flex-shrink-0" />
+                      <GripVertical className="w-3.5 h-3.5 opacity-40 mr-[-2px] flex-shrink-0" style={{ color: 'var(--color-text-dim)' }} />
                       
                       {/* Icon */}
                       <div className="flex-shrink-0 flex items-center justify-center">
                         {activeCanvas === 'schema'
                           ? getComponentPackageIcon(node.definition || node.id, {
                               className: 'w-4 h-4',
-                              color: '#2fd18b',
+                              color: SCHEMA_CATEGORY_COLORS[node.componentType] || '#10b981',
                               fallback: null,
                             })
                           : getLucideIcon(node.icon)}

@@ -12,15 +12,24 @@ import { getComponentPackageIcon } from '@/lib/registry/components/componentIcon
 
 const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect
 
-// Neon category style mappings
+// Distinct hardware category colors (used in both dark & light themes via color-mix)
 const categoryStyles: Record<string, { border: string, bg: string, accent: string }> = {
-  sensor:   { border: '#2fd18b', bg: 'rgba(47, 209, 139, 0.06)', accent: '#2fd18b' },
-  actuator: { border: '#5fa3ff', bg: 'rgba(95, 163, 255, 0.06)', accent: '#5fa3ff' },
-  display:  { border: '#ff5f9e', bg: 'rgba(255, 95, 158, 0.06)', accent: '#ff5f9e' },
-  power:    { border: '#ffb13d', bg: 'rgba(255, 177, 61, 0.06)', accent: '#ffb13d' },
-  comms:    { border: '#5fa3ff', bg: 'rgba(95, 163, 255, 0.06)', accent: '#5fa3ff' },
-  communication: { border: '#5fa3ff', bg: 'rgba(95, 163, 255, 0.06)', accent: '#5fa3ff' },
-  motor_driver:  { border: '#ffb13d', bg: 'rgba(255, 177, 61, 0.06)', accent: '#ffb13d' },
+  sensor:        { border: '#10b981', bg: 'color-mix(in srgb, #10b981 18%, var(--color-bg-elevated))', accent: '#10b981' },
+  actuator:      { border: '#14b8a6', bg: 'color-mix(in srgb, #14b8a6 18%, var(--color-bg-elevated))', accent: '#14b8a6' },
+  display:       { border: '#a855f7', bg: 'color-mix(in srgb, #a855f7 18%, var(--color-bg-elevated))', accent: '#a855f7' },
+  power:         { border: '#f59e0b', bg: 'color-mix(in srgb, #f59e0b 18%, var(--color-bg-elevated))', accent: '#f59e0b' },
+  comms:         { border: '#38bdf8', bg: 'color-mix(in srgb, #38bdf8 18%, var(--color-bg-elevated))', accent: '#38bdf8' },
+  communication: { border: '#38bdf8', bg: 'color-mix(in srgb, #38bdf8 18%, var(--color-bg-elevated))', accent: '#38bdf8' },
+  motor_driver:  { border: '#f97316', bg: 'color-mix(in srgb, #f97316 18%, var(--color-bg-elevated))', accent: '#f97316' },
+}
+
+function getPinSignalColor(pin: { id: string; label?: string; signal?: string }): string {
+  const sig = String(pin.signal || '').toLowerCase()
+  const key = `${pin.id} ${pin.label || ''}`.toLowerCase()
+  if (sig === 'power' || /\b(vcc|5v|3\.?3v|vin|pwr|vdd)\b/.test(key)) return 'var(--color-power)'
+  if (sig === 'ground' || /\b(gnd|ground|vss)\b/.test(key)) return 'var(--color-ground)'
+  if (sig === 'analog' || /\b(a\d+|ao|adc|analog)\b/.test(key)) return 'var(--color-analog)'
+  return 'var(--color-signal)'
 }
 
 export default function ComponentNode(props: NodeProps) {
@@ -118,27 +127,28 @@ export default function ComponentNode(props: NodeProps) {
       background: 'var(--color-bg-panel)',
       border: `1px solid ${
         isSimLive && isActuatorOn
-          ? '#22c55e'
+          ? 'var(--color-power)'
           : selected
-            ? 'var(--color-accent-blue)'
-            : styles.border + '55'
+            ? 'var(--color-accent)'
+            : `color-mix(in srgb, ${styles.border} 42%, var(--color-border))`
       }`,
-      borderRadius: 6,
+      borderRadius: 7,
       minWidth: 155,
       fontFamily: 'var(--font-sans)',
       boxShadow:
         isSimLive && isActuatorOn
-          ? '0 0 18px rgba(34, 197, 94, 0.45), 0 0 0 1px rgba(34, 197, 94, 0.6)'
+          ? '0 0 0 2px var(--color-power), 0 8px 20px var(--color-shadow)'
           : selected
-            ? '0 0 14px rgba(95, 163, 255, 0.3), 0 0 0 1px var(--color-accent-blue)'
-            : '0 4px 16px rgba(0,0,0,0.5)',
+            ? '0 0 0 1.5px var(--color-accent), 0 6px 18px var(--color-shadow)'
+            : '0 4px 12px var(--color-shadow)',
     }}>
       
       {/* Header Bar */}
       <div style={{
         padding: '8px 10px',
         background: styles.bg,
-        borderBottom: '1px solid var(--color-border)',
+        borderBottom: `1px solid color-mix(in srgb, ${styles.border} 30%, var(--color-border))`,
+        borderRadius: '6px 6px 0 0',
         display: 'flex',
         alignItems: 'center',
         gap: 8,
@@ -195,11 +205,10 @@ export default function ComponentNode(props: NodeProps) {
                     transform: 'translate(50%, -50%)',
                     width: 9,
                     height: 9,
-                    background: '#0f172a',
-                    border: '2px solid #ffd043',
+                    background: 'var(--color-bg-panel)',
+                    border: `2px solid ${getPinSignalColor(pin)}`,
                     borderRadius: '50%',
                     cursor: 'pointer',
-                    boxShadow: '0 0 6px rgba(255, 208, 67, 0.6)',
                     zIndex: 30,
                   }}
                 />
@@ -218,11 +227,10 @@ export default function ComponentNode(props: NodeProps) {
                     transform: 'translate(-50%, -50%)',
                     width: 9,
                     height: 9,
-                    background: '#0f172a',
-                    border: '2px solid #ffd043',
+                    background: 'var(--color-bg-panel)',
+                    border: `2px solid ${getPinSignalColor(pin)}`,
                     borderRadius: '50%',
                     cursor: 'pointer',
-                    boxShadow: '0 0 6px rgba(255, 208, 67, 0.6)',
                     zIndex: 30,
                   }}
                 />

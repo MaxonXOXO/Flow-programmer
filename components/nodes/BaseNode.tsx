@@ -27,51 +27,51 @@ interface BaseNodeData {
   icon?: string
 }
 
-// Category headers matching the neon style colors
+// Category styles: colored top header bars using hardware-semantic tokens
 const categoryStyles: Record<string, { headerBg: string, iconColor: string, textColor: string }> = {
-  start:     { headerBg: 'rgba(47, 209, 139, 0.15)', iconColor: '#2fd18b', textColor: '#2fd18b' },
-  end:       { headerBg: 'rgba(255, 95, 158, 0.15)', iconColor: '#ff5f9e', textColor: '#ff5f9e' },
-  return:    { headerBg: 'rgba(255, 95, 158, 0.15)', iconColor: '#ff5f9e', textColor: '#ff5f9e' },
-  condition: { headerBg: 'rgba(255, 177, 61, 0.15)', iconColor: '#ffb13d', textColor: '#ffb13d' },
-  loop:        { headerBg: 'rgba(255, 95, 158, 0.15)', iconColor: '#ff5f9e', textColor: '#ff5f9e' },
-  simple_loop: { headerBg: 'rgba(16, 185, 129, 0.16)', iconColor: '#10b981', textColor: '#10b981' },
-  variable:  { headerBg: 'rgba(95, 163, 255, 0.15)', iconColor: '#5fa3ff', textColor: '#5fa3ff' },
-  assignment:{ headerBg: 'rgba(95, 163, 255, 0.15)', iconColor: '#5fa3ff', textColor: '#5fa3ff' },
-  function:  { headerBg: 'rgba(95, 163, 255, 0.15)', iconColor: '#5fa3ff', textColor: '#5fa3ff' },
-  function_call: { headerBg: 'rgba(95, 163, 255, 0.15)', iconColor: '#5fa3ff', textColor: '#5fa3ff' },
-  print:     { headerBg: 'rgba(47, 209, 139, 0.15)', iconColor: '#2fd18b', textColor: '#2fd18b' },
-  sensor:    { headerBg: 'rgba(255, 177, 61, 0.15)', iconColor: '#ffb13d', textColor: '#ffb13d' },
-  delay:     { headerBg: 'rgba(165, 179, 205, 0.15)', iconColor: '#a5b3cd', textColor: '#a5b3cd' },
-  gpio:      { headerBg: 'rgba(95, 163, 255, 0.15)', iconColor: '#5fa3ff', textColor: '#5fa3ff' },
-  api:       { headerBg: 'rgba(255, 95, 158, 0.15)', iconColor: '#ff5f9e', textColor: '#ff5f9e' },
-  input:     { headerBg: 'rgba(255, 95, 158, 0.15)', iconColor: '#ff5f9e', textColor: '#ff5f9e' },
+  start:         { headerBg: 'color-mix(in srgb, var(--color-power) 14%, var(--color-bg-elevated))',  iconColor: 'var(--color-power)',       textColor: 'var(--color-power)' },
+  end:           { headerBg: 'color-mix(in srgb, var(--color-ground) 14%, var(--color-bg-elevated))', iconColor: 'var(--color-ground)',      textColor: 'var(--color-ground)' },
+  return:        { headerBg: 'color-mix(in srgb, var(--color-ground) 14%, var(--color-bg-elevated))', iconColor: 'var(--color-ground)',      textColor: 'var(--color-ground)' },
+  condition:     { headerBg: 'color-mix(in srgb, var(--color-signal) 14%, var(--color-bg-elevated))', iconColor: 'var(--color-signal)',      textColor: 'var(--color-signal)' },
+  loop:          { headerBg: 'color-mix(in srgb, var(--color-accent) 16%, var(--color-bg-elevated))', iconColor: 'var(--color-accent)',      textColor: 'var(--color-accent)' },
+  simple_loop:   { headerBg: 'color-mix(in srgb, var(--color-accent) 16%, var(--color-bg-elevated))', iconColor: 'var(--color-accent)',      textColor: 'var(--color-accent)' },
+  variable:      { headerBg: 'color-mix(in srgb, var(--color-analog) 14%, var(--color-bg-elevated))', iconColor: 'var(--color-analog)',      textColor: 'var(--color-analog)' },
+  assignment:    { headerBg: 'color-mix(in srgb, var(--color-analog) 14%, var(--color-bg-elevated))', iconColor: 'var(--color-analog)',      textColor: 'var(--color-analog)' },
+  function:      { headerBg: 'color-mix(in srgb, var(--color-accent) 16%, var(--color-bg-elevated))', iconColor: 'var(--color-accent)',      textColor: 'var(--color-accent)' },
+  function_call: { headerBg: 'color-mix(in srgb, var(--color-accent) 16%, var(--color-bg-elevated))', iconColor: 'var(--color-accent)',      textColor: 'var(--color-accent)' },
+  print:         { headerBg: 'color-mix(in srgb, var(--color-power) 12%, var(--color-bg-elevated))',  iconColor: 'var(--color-power)',       textColor: 'var(--color-power)' },
+  sensor:        { headerBg: 'color-mix(in srgb, var(--color-signal) 14%, var(--color-bg-elevated))', iconColor: 'var(--color-signal)',      textColor: 'var(--color-signal)' },
+  delay:         { headerBg: 'color-mix(in srgb, var(--color-text-normal) 10%, var(--color-bg-elevated))', iconColor: 'var(--color-text-normal)', textColor: 'var(--color-text-normal)' },
+  gpio:          { headerBg: 'color-mix(in srgb, var(--color-signal) 14%, var(--color-bg-elevated))', iconColor: 'var(--color-signal)',      textColor: 'var(--color-signal)' },
+  api:           { headerBg: 'color-mix(in srgb, var(--color-analog) 14%, var(--color-bg-elevated))', iconColor: 'var(--color-analog)',      textColor: 'var(--color-analog)' },
+  input:         { headerBg: 'color-mix(in srgb, var(--color-analog) 12%, var(--color-bg-elevated))', iconColor: 'var(--color-analog)',      textColor: 'var(--color-analog)' },
 
   // Canonical hardware primitives
-  digital_read:  { headerBg: 'rgba(255, 177, 61, 0.15)', iconColor: '#ffb13d', textColor: '#ffb13d' },
-  digital_write: { headerBg: 'rgba(95, 163, 255, 0.15)', iconColor: '#5fa3ff', textColor: '#5fa3ff' },
-  analog_read:   { headerBg: 'rgba(255, 177, 61, 0.15)', iconColor: '#ffb13d', textColor: '#ffb13d' },
-  pwm_write:     { headerBg: 'rgba(95, 163, 255, 0.15)', iconColor: '#5fa3ff', textColor: '#5fa3ff' },
-  pulse_in:      { headerBg: 'rgba(255, 177, 61, 0.15)', iconColor: '#ffb13d', textColor: '#ffb13d' },
-  component:     { headerBg: 'rgba(95, 163, 255, 0.15)', iconColor: '#5fa3ff', textColor: '#5fa3ff' },
-  
+  digital_read:  { headerBg: 'color-mix(in srgb, var(--color-signal) 14%, var(--color-bg-elevated))', iconColor: 'var(--color-signal)',      textColor: 'var(--color-signal)' },
+  digital_write: { headerBg: 'color-mix(in srgb, var(--color-signal) 14%, var(--color-bg-elevated))', iconColor: 'var(--color-signal)',      textColor: 'var(--color-signal)' },
+  analog_read:   { headerBg: 'color-mix(in srgb, var(--color-analog) 14%, var(--color-bg-elevated))', iconColor: 'var(--color-analog)',      textColor: 'var(--color-analog)' },
+  pwm_write:     { headerBg: 'color-mix(in srgb, var(--color-analog) 14%, var(--color-bg-elevated))', iconColor: 'var(--color-analog)',      textColor: 'var(--color-analog)' },
+  pulse_in:      { headerBg: 'color-mix(in srgb, var(--color-signal) 14%, var(--color-bg-elevated))', iconColor: 'var(--color-signal)',      textColor: 'var(--color-signal)' },
+  component:     { headerBg: 'color-mix(in srgb, var(--color-power) 14%, var(--color-bg-elevated))',  iconColor: 'var(--color-power)',       textColor: 'var(--color-power)' },
+
   // Specific sensor templates
-  dht:          { headerBg: 'rgba(255, 177, 61, 0.15)', iconColor: '#ffb13d', textColor: '#ffb13d' },
-  ultrasonic:   { headerBg: 'rgba(255, 177, 61, 0.15)', iconColor: '#ffb13d', textColor: '#ffb13d' },
-  pir:          { headerBg: 'rgba(255, 177, 61, 0.15)', iconColor: '#ffb13d', textColor: '#ffb13d' },
-  ldr:          { headerBg: 'rgba(255, 177, 61, 0.15)', iconColor: '#ffb13d', textColor: '#ffb13d' },
-  ir:           { headerBg: 'rgba(255, 177, 61, 0.15)', iconColor: '#ffb13d', textColor: '#ffb13d' },
-  flame:        { headerBg: 'rgba(255, 177, 61, 0.15)', iconColor: '#ffb13d', textColor: '#ffb13d' },
-  soilMoisture: { headerBg: 'rgba(255, 177, 61, 0.15)', iconColor: '#ffb13d', textColor: '#ffb13d' },
-  waterLevel:   { headerBg: 'rgba(255, 177, 61, 0.15)', iconColor: '#ffb13d', textColor: '#ffb13d' },
-  mqGas:        { headerBg: 'rgba(255, 177, 61, 0.15)', iconColor: '#ffb13d', textColor: '#ffb13d' },
-  vibration:    { headerBg: 'rgba(255, 177, 61, 0.15)', iconColor: '#ffb13d', textColor: '#ffb13d' },
-  
+  dht:           { headerBg: 'color-mix(in srgb, var(--color-signal) 14%, var(--color-bg-elevated))', iconColor: 'var(--color-signal)',      textColor: 'var(--color-signal)' },
+  ultrasonic:    { headerBg: 'color-mix(in srgb, var(--color-signal) 14%, var(--color-bg-elevated))', iconColor: 'var(--color-signal)',      textColor: 'var(--color-signal)' },
+  pir:           { headerBg: 'color-mix(in srgb, var(--color-signal) 14%, var(--color-bg-elevated))', iconColor: 'var(--color-signal)',      textColor: 'var(--color-signal)' },
+  ldr:           { headerBg: 'color-mix(in srgb, var(--color-analog) 14%, var(--color-bg-elevated))', iconColor: 'var(--color-analog)',      textColor: 'var(--color-analog)' },
+  ir:            { headerBg: 'color-mix(in srgb, var(--color-signal) 14%, var(--color-bg-elevated))', iconColor: 'var(--color-signal)',      textColor: 'var(--color-signal)' },
+  flame:         { headerBg: 'color-mix(in srgb, var(--color-ground) 14%, var(--color-bg-elevated))', iconColor: 'var(--color-ground)',      textColor: 'var(--color-ground)' },
+  soilMoisture:  { headerBg: 'color-mix(in srgb, var(--color-analog) 14%, var(--color-bg-elevated))', iconColor: 'var(--color-analog)',      textColor: 'var(--color-analog)' },
+  waterLevel:    { headerBg: 'color-mix(in srgb, var(--color-analog) 14%, var(--color-bg-elevated))', iconColor: 'var(--color-analog)',      textColor: 'var(--color-analog)' },
+  mqGas:         { headerBg: 'color-mix(in srgb, var(--color-signal) 14%, var(--color-bg-elevated))', iconColor: 'var(--color-signal)',      textColor: 'var(--color-signal)' },
+  vibration:     { headerBg: 'color-mix(in srgb, var(--color-signal) 14%, var(--color-bg-elevated))', iconColor: 'var(--color-signal)',      textColor: 'var(--color-signal)' },
+
   // Specific control devices
-  servo:        { headerBg: 'rgba(165, 179, 205, 0.15)', iconColor: '#a5b3cd', textColor: '#a5b3cd' },
-  lcd:          { headerBg: 'rgba(95, 163, 255, 0.15)', iconColor: '#5fa3ff', textColor: '#5fa3ff' },
-  oled:         { headerBg: 'rgba(255, 95, 158, 0.15)', iconColor: '#ff5f9e', textColor: '#ff5f9e' },
-  l298n:        { headerBg: 'rgba(165, 179, 205, 0.15)', iconColor: '#a5b3cd', textColor: '#a5b3cd' },
-  l293d:        { headerBg: 'rgba(165, 179, 205, 0.15)', iconColor: '#a5b3cd', textColor: '#a5b3cd' },
+  servo:         { headerBg: 'color-mix(in srgb, var(--color-power) 14%, var(--color-bg-elevated))',  iconColor: 'var(--color-power)',       textColor: 'var(--color-power)' },
+  lcd:           { headerBg: 'color-mix(in srgb, var(--color-accent) 16%, var(--color-bg-elevated))', iconColor: 'var(--color-accent)',      textColor: 'var(--color-accent)' },
+  oled:          { headerBg: 'color-mix(in srgb, var(--color-accent) 16%, var(--color-bg-elevated))', iconColor: 'var(--color-accent)',      textColor: 'var(--color-accent)' },
+  l298n:         { headerBg: 'color-mix(in srgb, var(--color-power) 14%, var(--color-bg-elevated))',  iconColor: 'var(--color-power)',       textColor: 'var(--color-power)' },
+  l293d:         { headerBg: 'color-mix(in srgb, var(--color-power) 14%, var(--color-bg-elevated))',  iconColor: 'var(--color-power)',       textColor: 'var(--color-power)' },
 }
 
 // Map package IDs to their canonical Lucide vector icons
@@ -397,11 +397,13 @@ export default function BaseNode({ id, data, selected }: NodeProps) {
         minWidth: 180,
         fontFamily: 'var(--font-sans)',
         boxShadow: isActive
-          ? '0 0 20px rgba(47, 209, 139, 0.4), 0 0 0 1px #2fd18b'
+          ? '0 0 0 2px var(--color-power), 0 8px 20px var(--color-shadow)'
           : selected 
-            ? '0 0 14px rgba(95, 163, 255, 0.35), 0 0 0 1px var(--color-accent-blue)' 
-            : '0 4px 16px rgba(0,0,0,0.5)',
+            ? '0 0 0 1.5px var(--color-accent), 0 6px 18px var(--color-shadow)' 
+            : '0 4px 12px var(--color-shadow)',
         position: 'relative',
+        opacity: simState.running && !isActive ? 0.55 : 1,
+        transition: 'opacity 180ms ease, box-shadow 140ms ease',
         // Removed overflow: hidden so connection handle dots are not clipped!
       }}
     >
@@ -413,8 +415,8 @@ export default function BaseNode({ id, data, selected }: NodeProps) {
         display: 'flex',
         alignItems: 'center',
         gap: 8,
-        borderBottom: '1px solid var(--color-border)',
-        borderRadius: '7px 7px 0 0', // Round header top corners to match card!
+        borderBottom: `1px solid color-mix(in srgb, ${style.iconColor} 28%, var(--color-border))`,
+        borderRadius: '7px 7px 0 0',
       }}>
         <div style={{
           display: 'flex',
@@ -426,27 +428,14 @@ export default function BaseNode({ id, data, selected }: NodeProps) {
         <span style={{ 
           flex: 1, 
           color: 'var(--color-text-bright)', 
-          fontWeight: 700, 
-          fontSize: 11.5,
-          letterSpacing: '0.2px' 
+          fontWeight: 600, 
+          fontSize: 12,
+          letterSpacing: '-0.005em',
         }}>
           {nodeLabel}
         </span>
-        <span style={{
-          fontSize: 8,
-          background: 'rgba(255,255,255,0.03)',
-          color: style.textColor,
-          border: `1px solid ${style.textColor}33`,
-          padding: '1px 4px',
-          borderRadius: 3,
-          fontWeight: 700,
-          textTransform: 'uppercase',
-          fontFamily: 'var(--font-mono)',
-        }}>
-          {type === 'component' && params.packageId ? params.packageId : type}
-        </span>
         {type === 'function' && (
-          <Maximize2 className="w-3 h-3" style={{ color: hasSubFlow ? '#2fd18b' : '#546484', marginLeft: 2 }} />
+          <Maximize2 className="w-3 h-3" style={{ color: hasSubFlow ? 'var(--color-power)' : 'var(--color-text-dim)', marginLeft: 2 }} />
         )}
       </div>
 
@@ -463,11 +452,10 @@ export default function BaseNode({ id, data, selected }: NodeProps) {
             transform: 'translate(-50%, -50%)',
             width: 10,
             height: 10,
-            background: '#07090d',
+            background: 'var(--color-bg-panel)',
             border: `2px solid ${style.iconColor}`,
             borderRadius: '50%',
             cursor: 'pointer',
-            boxShadow: `0 0 6px ${style.iconColor}55`,
             zIndex: 20,
           }}
         />
@@ -528,7 +516,7 @@ export default function BaseNode({ id, data, selected }: NodeProps) {
                           transform: 'translate(-50%, -50%)',
                           width: 8,
                           height: 8,
-                          background: '#07090d',
+                          background: 'var(--color-bg-panel)',
                           border: '2px solid #38bdf8',
                           borderRadius: '50%',
                           cursor: 'pointer',
@@ -624,7 +612,7 @@ export default function BaseNode({ id, data, selected }: NodeProps) {
                           transform: 'translate(50%, -50%)',
                           width: 8,
                           height: 8,
-                          background: '#07090d',
+                          background: 'var(--color-bg-panel)',
                           border: '2px solid #a855f7',
                           borderRadius: '50%',
                           cursor: 'pointer',
@@ -704,7 +692,7 @@ export default function BaseNode({ id, data, selected }: NodeProps) {
                             transform: 'translate(-50%, -50%)',
                             width: 8,
                             height: 8,
-                            background: '#07090d',
+                            background: 'var(--color-bg-panel)',
                             border: '2px solid #38bdf8',
                             borderRadius: '50%',
                             cursor: 'pointer',
@@ -762,7 +750,7 @@ export default function BaseNode({ id, data, selected }: NodeProps) {
                           transform: 'translate(50%, -50%)',
                           width: 8,
                           height: 8,
-                          background: '#07090d',
+                          background: 'var(--color-bg-panel)',
                           border: '2px solid #a855f7',
                           borderRadius: '50%',
                           cursor: 'pointer',

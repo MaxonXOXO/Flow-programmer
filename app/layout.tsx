@@ -14,8 +14,8 @@ const spaceGrotesk = Space_Grotesk({
 })
 
 export const metadata: Metadata = {
-  title: 'Flow-IDE — Embedded Visual Programming Environment',
-  description: 'Universal Embedded Visual Programming & Compiler Infrastructure',
+  title: 'Flow IDE: Embedded Visual Programming',
+  description: 'Visual embedded programming, simulation, and firmware compilation workspace',
   icons: {
     icon: '/flowide.ico',
     shortcut: '/flowide.ico',
@@ -29,8 +29,8 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html lang="en">
-      <body className={`${jetbrains.variable} ${spaceGrotesk.variable}`} suppressHydrationWarning>
+    <html lang="en" className={`${jetbrains.variable} ${spaceGrotesk.variable}`}>
+      <body suppressHydrationWarning>
         {children}
       </body>
     </html>

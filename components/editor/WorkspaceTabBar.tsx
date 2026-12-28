@@ -70,6 +70,7 @@ export default function WorkspaceTabBar() {
             <div
               key={doc.id}
               onClick={() => setActiveDocument(doc.id)}
+              className={!isActive ? 'ui-hover-surface' : undefined}
               style={{
                 display: 'flex',
                 alignItems: 'center',
@@ -83,39 +84,13 @@ export default function WorkspaceTabBar() {
                 borderBottom: isActive ? '1px solid var(--color-bg-base)' : '1px solid transparent',
                 marginBottom: -1,
                 color: isActive ? 'var(--color-text-bright)' : 'var(--color-text-dim)',
-                fontSize: 11,
+                fontSize: 11.5,
                 fontWeight: isActive ? 600 : 400,
                 cursor: 'pointer',
-                transition: 'all 0.12s ease',
                 position: 'relative',
                 whiteSpace: 'nowrap',
               }}
-              onMouseEnter={(e) => {
-                if (!isActive) {
-                  e.currentTarget.style.background = 'var(--color-bg-hover)'
-                  e.currentTarget.style.color = 'var(--color-text-normal)'
-                }
-              }}
-              onMouseLeave={(e) => {
-                if (!isActive) {
-                  e.currentTarget.style.background = 'transparent'
-                  e.currentTarget.style.color = 'var(--color-text-dim)'
-                }
-              }}
             >
-              {/* Document Type Indicator Dot */}
-              <span
-                style={{
-                  width: 6,
-                  height: 6,
-                  borderRadius: '50%',
-                  background: tabColor,
-                  opacity: isActive ? 1 : 0.5,
-                  boxShadow: isActive ? `0 0 6px ${tabColor}` : 'none',
-                  transition: 'all 0.15s',
-                }}
-              />
-
               {/* Document Icon */}
               <span style={{
                 fontSize: 12,
@@ -166,6 +141,7 @@ export default function WorkspaceTabBar() {
               {/* Close Button if closable */}
               {doc.closable !== false && (
                 <button
+                  type="button"
                   onClick={(e) => {
                     e.stopPropagation()
                     const confirmUnsaved = useSettingsStore.getState().settings.general.confirmUnsaved
@@ -175,29 +151,9 @@ export default function WorkspaceTabBar() {
                     }
                     closeDocument(doc.id)
                   }}
-                  title="Close Tab"
-                  style={{
-                    background: 'transparent',
-                    border: 'none',
-                    color: 'var(--color-text-dim)',
-                    fontSize: 10,
-                    cursor: 'pointer',
-                    borderRadius: 3,
-                    padding: '2px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    marginLeft: 2,
-                    transition: 'all 0.1s ease',
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.background = 'rgba(239, 95, 95, 0.2)'
-                    e.currentTarget.style.color = '#ef5f5f'
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.background = 'transparent'
-                    e.currentTarget.style.color = 'var(--color-text-dim)'
-                  }}
+                  title="Close tab"
+                  aria-label={`Close ${getDocumentDisplayTitle(doc)}`}
+                  className="ui-tab-close"
                 >
                   <X className="w-3 h-3" />
                 </button>
@@ -208,29 +164,15 @@ export default function WorkspaceTabBar() {
 
         {/* Plus (+) Button for opening/creating tab */}
         <button
+          type="button"
           onClick={handleAddNewFunction}
-          title="New Function Document"
+          title="New function document"
+          aria-label="New function document"
+          className="ui-icon-btn"
           style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
             width: 26,
             height: 26,
             marginLeft: 6,
-            borderRadius: 4,
-            border: 'none',
-            background: 'transparent',
-            color: 'var(--color-text-dim)',
-            cursor: 'pointer',
-            transition: 'all 0.15s ease',
-          }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.background = 'rgba(255, 255, 255, 0.08)'
-            e.currentTarget.style.color = 'var(--color-text-bright)'
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.background = 'transparent'
-            e.currentTarget.style.color = 'var(--color-text-dim)'
           }}
         >
           <Plus className="w-3.5 h-3.5" />
