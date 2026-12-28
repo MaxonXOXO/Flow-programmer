@@ -11,6 +11,7 @@ import {
 import { buildCompileRequestFromState } from '@/store/compileRequest'
 import { useFlowStore } from '@/store/userFlowStore'
 import { useSettingsStore } from '@/store/useSettingsStore'
+import { usePanelStore } from '@/store/usePanelStore'
 
 export type SimulationStatus = 'idle' | 'running' | 'paused' | 'error'
 
@@ -209,6 +210,14 @@ export const useSimulationStore = create<SimulationStoreState>((set, get) => ({
         return
       }
 
+      if (
+        res.log &&
+        res.log.startsWith('[Serial Monitor]') &&
+        useSettingsStore.getState().settings.simulation?.serialMonitorAutoOpen
+      ) {
+        usePanelStore.getState().openSimulationPanel()
+      }
+
       syncSnapshotToState(set, 'running')
       const baseDelay = res.delayMs !== undefined ? Math.max(0, res.delayMs) : 450
       const speed = Math.max(0.1, get().speed)
@@ -238,6 +247,14 @@ export const useSimulationStore = create<SimulationStoreState>((set, get) => ({
       set({ runtimeError: res.error })
       syncSnapshotToState(set, 'error')
       return
+    }
+
+    if (
+      res.log &&
+      res.log.startsWith('[Serial Monitor]') &&
+      useSettingsStore.getState().settings.simulation?.serialMonitorAutoOpen
+    ) {
+      usePanelStore.getState().openSimulationPanel()
     }
 
     syncSnapshotToState(set, res.done ? 'idle' : 'paused')
