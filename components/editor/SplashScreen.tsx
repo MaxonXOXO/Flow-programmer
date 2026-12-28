@@ -27,6 +27,7 @@ type ViewMode = 'welcome' | 'newProject'
 export default function SplashScreen() {
   const router = useRouter()
   const { loadProjectState } = useFlowStore()
+  const recentLimit = useSettingsStore((s) => s.settings.general.recentLimit)
   const [projectName, setProjectName] = useState('')
   const [projectDescription, setProjectDescription] = useState('')
   const [platform, setPlatform] = useState<string>(() => useSettingsStore.getState().settings.compiler?.defaultBoard || '')
@@ -82,7 +83,7 @@ export default function SplashScreen() {
       },
       createdAt: Date.now(),
     }
-    const history = [project, ...recentProjects.filter(item => item.name !== name)].slice(0, 6)
+    const history = [project, ...recentProjects.filter(item => item.name !== name)].slice(0, recentLimit)
     localStorage.setItem('fp_project', JSON.stringify(project))
     localStorage.setItem('fp_project_history', JSON.stringify(history))
     setRecentProjects(history)
@@ -368,7 +369,7 @@ export default function SplashScreen() {
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxWidth: 532 }}>
-            {recentProjects.length ? recentProjects.slice(0, 5).map(project => (
+            {recentProjects.length ? recentProjects.slice(0, recentLimit).map(project => (
               <button
                 key={project.name}
                 onClick={() => saveProject(project.name, project.platform)}
