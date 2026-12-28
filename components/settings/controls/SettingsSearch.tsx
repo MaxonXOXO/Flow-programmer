@@ -48,15 +48,15 @@ export default function SettingsSearch({ value, onChange }: SettingsSearchProps)
         onChange={(e) => onChange(e.target.value)}
         style={{
           width: '100%',
-          background: 'rgba(17, 20, 28, 0.95)',
-          border: '1px solid #2a3550',
+          background: 'var(--color-bg-input)',
+          border: '1px solid var(--color-border)',
           borderRadius: 6,
           padding: '8px 60px 8px 34px',
           color: 'var(--color-text-bright)',
           fontSize: 11.5,
           fontFamily: 'var(--font-sans)',
           outline: 'none',
-          boxShadow: '0 2px 8px rgba(0, 0, 0, 0.3)',
+          boxShadow: '0 2px 8px var(--color-shadow)',
           transition: 'border-color 0.15s ease, box-shadow 0.15s ease',
         }}
         onFocus={(e) => {
@@ -64,8 +64,8 @@ export default function SettingsSearch({ value, onChange }: SettingsSearchProps)
           e.currentTarget.style.boxShadow = 'none'
         }}
         onBlur={(e) => {
-          e.currentTarget.style.borderColor = '#2a3550'
-          e.currentTarget.style.boxShadow = '0 1px 3px rgba(0, 0, 0, 0.3)'
+          e.currentTarget.style.borderColor = 'var(--color-border)'
+          e.currentTarget.style.boxShadow = '0 1px 3px var(--color-shadow)'
         }}
       />
       <div style={{
@@ -98,8 +98,8 @@ export default function SettingsSearch({ value, onChange }: SettingsSearchProps)
             fontWeight: 700,
             fontFamily: 'var(--font-mono)',
             color: 'var(--color-text-dim)',
-            background: 'rgba(255, 255, 255, 0.08)',
-            border: '1px solid rgba(255, 255, 255, 0.12)',
+            background: 'var(--color-bg-hover)',
+            border: '1px solid var(--color-border)',
             padding: '1px 5px',
             borderRadius: 4,
             pointerEvents: 'none',
