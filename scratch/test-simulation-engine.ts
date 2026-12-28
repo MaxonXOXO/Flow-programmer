@@ -112,4 +112,99 @@ function createBaseProgram(setup: IRProgram['setup'], loop: IRProgram['loop']): 
   console.log('PASS: 3. Default single-pass completion')
 }
 
+// 4. Built-in Arduino constants (LOW/HIGH) + pin normalization ("13" vs "D13") + Ultrasonic PulseIn
+{
+  const engine = new SimulationEngine()
+  const program: IRProgram = {
+    ...createBaseProgram(
+      [
+        { kind: 'PinMode', pin: 'D13', mode: 'OUTPUT' },
+        { kind: 'PinMode', pin: 'D12', mode: 'INPUT' },
+      ],
+      [
+        { kind: 'DigitalWrite', pin: '13', value: { kind: 'Var', name: 'LOW' } },
+        { kind: 'DigitalWrite', pin: '13', value: { kind: 'Var', name: 'HIGH' } },
+        {
+          kind: 'VarDecl',
+          name: 'duration',
+          dataType: 'float',
+          init: { kind: 'PulseIn', pin: '12', state: { kind: 'Var', name: 'HIGH' } },
+        },
+        {
+          kind: 'VarDecl',
+          name: 'distCm',
+          dataType: 'float',
+          init: {
+            kind: 'Binary',
+            op: '/',
+            left: {
+              kind: 'Binary',
+              op: '*',
+              left: { kind: 'Var', name: 'duration' },
+              right: { kind: 'Literal', value: 0.034, valueType: 'float' },
+            },
+            right: { kind: 'Literal', value: 2, valueType: 'int' },
+          },
+        },
+        {
+          kind: 'VarDecl',
+          name: 'modTest',
+          dataType: 'int',
+          init: {
+            kind: 'Binary',
+            op: '%',
+            left: { kind: 'Literal', value: 10, valueType: 'int' },
+            right: { kind: 'Literal', value: 3, valueType: 'int' },
+          },
+        },
+      ]
+    ),
+    components: [
+      {
+        instanceId: 'comp_us_1',
+        packageId: 'ultrasonic_hcsr04',
+        instanceName: 'ultrasonic_hcsr04_comp_us_1',
+        pins: { TRIG: 'D13', ECHO: 'D12' },
+        params: {},
+        requiredHeaders: [],
+        requiredLibraries: [],
+        globals: [],
+        setupStatements: [],
+      },
+    ],
+    pinBindings: [
+      {
+        componentInstanceId: 'comp_us_1',
+        packageId: 'ultrasonic_hcsr04',
+        instanceName: 'ultrasonic_hcsr04_comp_us_1',
+        componentPin: 'ECHO',
+        boardPin: 'D12',
+        signal: 'digital',
+      },
+    ],
+  }
+
+  engine.loadProgram(program)
+  engine.setHardwareMockValue('ultrasonic_hcsr04_comp_us_1', 'distance', 120)
+
+  let steps = 0
+  let done = false
+  while (!done && steps < 50) {
+    const res = engine.step()
+    assert.equal(res.error, undefined, `Unexpected runtime error: ${res.error}`)
+    done = res.done
+    steps++
+  }
+
+  const snap = engine.getSnapshot()
+  assert.equal(snap.pinStates.D13?.value, 1, 'Pin "13" should resolve to D13 and be HIGH (1)')
+  assert.equal(snap.pinStates['13'], undefined, 'Should not create duplicate pin entry "13"')
+  assert.ok(
+    Math.abs(Number(snap.variables.distCm) - 120) < 0.1,
+    `Expected distCm ~= 120, got ${snap.variables.distCm}`
+  )
+  assert.equal(snap.variables.modTest, 1, '10 % 3 should equal 1')
+  console.log(`PASS: 4. Built-in LOW/HIGH constants, pin normalization, Ultrasonic PulseIn (distCm=${snap.variables.distCm})`)
+}
+
 console.log('ALL SIMULATION ENGINE TESTS PASSED')
