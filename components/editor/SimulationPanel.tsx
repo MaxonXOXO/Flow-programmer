@@ -305,14 +305,14 @@ export default function SimulationPanel() {
           onChange={(e) => setSpeed(Number(e.target.value))}
           title="Simulation Speed"
           aria-label="Simulation Speed"
+          className="font-mono tabular-nums"
           style={{
             height: 26,
             background: 'var(--color-bg-input)',
             border: '1px solid var(--color-border)',
             borderRadius: 4,
             color: 'var(--color-text-bright)',
-            fontSize: 10.5,
-            fontFamily: 'var(--font-mono)',
+            fontSize: 11,
             padding: '0 6px',
             cursor: 'pointer',
             flexShrink: 0,
@@ -331,15 +331,15 @@ export default function SimulationPanel() {
           onClick={() => setContinuousLoop(!continuousLoop)}
           title={continuousLoop ? 'Mode: Continuous loop() (applies on next run/reset)' : 'Mode: Single pass (1x)'}
           aria-label="Toggle Loop Mode"
+          className="font-mono tabular-nums"
           style={{
             height: 26,
-            padding: '0 7px',
+            padding: '0 8px',
             borderRadius: 4,
-            border: `1px solid ${continuousLoop ? 'rgba(59,130,246,0.45)' : 'var(--color-border)'}`,
-            background: continuousLoop ? 'rgba(59,130,246,0.16)' : 'transparent',
-            color: continuousLoop ? '#60a5fa' : 'var(--color-text-dim)',
-            fontSize: 10,
-            fontFamily: 'var(--font-mono)',
+            border: `1px solid ${continuousLoop ? 'var(--color-accent)' : 'var(--color-border)'}`,
+            background: continuousLoop ? 'var(--color-accent-dim)' : 'transparent',
+            color: continuousLoop ? 'var(--color-accent)' : 'var(--color-text-dim)',
+            fontSize: 10.5,
             fontWeight: 600,
             display: 'flex',
             alignItems: 'center',
@@ -355,6 +355,7 @@ export default function SimulationPanel() {
 
         {/* Status Pill */}
         <div
+          className="font-mono tabular-nums"
           style={{
             height: 26,
             display: 'flex',
@@ -362,10 +363,9 @@ export default function SimulationPanel() {
             gap: 6,
             padding: '0 8px',
             borderRadius: 4,
-            background: 'rgba(255,255,255,0.03)',
+            background: 'var(--color-bg-subtle)',
             border: '1px solid var(--color-border)',
-            fontSize: 10,
-            fontFamily: 'var(--font-mono)',
+            fontSize: 10.5,
             whiteSpace: 'nowrap',
             flexShrink: 0,
           }}
@@ -376,7 +376,6 @@ export default function SimulationPanel() {
               height: 6,
               borderRadius: '50%',
               background: statusColor,
-              boxShadow: isRunning ? '0 0 6px #22c55e' : 'none',
             }}
           />
           <span style={{ color: 'var(--color-text-bright)', fontWeight: 700, textTransform: 'uppercase' }}>

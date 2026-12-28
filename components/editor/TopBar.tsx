@@ -49,6 +49,7 @@ export default function TopBar({
   const showGrid = useSettingsStore((s) => s.settings.canvas.showGrid)
   const showMinimap = useSettingsStore((s) => s.settings.editor.showMinimap)
   const [activeMenu, setActiveMenu] = useState<string | null>(null)
+  const [importError, setImportError] = useState<string | null>(null)
 
   // Keyboard shortcut listeners for Undo / Redo / Cut / Copy / Paste / Delete
   useEffect(() => {
@@ -137,6 +138,7 @@ export default function TopBar({
       const content = event.target?.result as string
       const result = importProject(content)
       if (result.success && result.project) {
+        setImportError(null)
         loadProjectState(extractStoreState(result.project))
         const boardId = result.project.hardware?.boardId || result.project.board?.id || ''
         localStorage.setItem('fp_project', JSON.stringify({
@@ -145,7 +147,7 @@ export default function TopBar({
           ...(result.project.hardware ? { hardware: result.project.hardware } : {}),
         }))
       } else {
-        alert(`Failed to load project file:\n\n${(result.errors || ['Invalid project format.']).join('\n')}`)
+        setImportError(`Could not load project file: ${(result.errors || ['Invalid project format.']).join(' ')}`)
       }
     }
     reader.readAsText(file)
@@ -157,7 +159,7 @@ export default function TopBar({
     Edit: ['Undo', 'Redo', 'Cut', 'Copy', 'Paste', 'Delete Node'],
     Board: ['Change Platform...', 'Pin Configuration', 'Flash Firmware'],
     View: ['Toggle Sidebar', 'Toggle Grid', 'Toggle Minimap', 'Toggle Properties', 'Code & Build', 'Simulation Panel', 'Reset Layout', 'Reset Zoom'],
-    Help: ['Getting Started', 'Keyboard Shortcuts', 'API Reference', 'About Flow Coder']
+    Help: ['Getting Started', 'Keyboard Shortcuts', 'API Reference', 'About Flow IDE']
   }
 
   const handleMenuAction = (menu: string, action: string) => {
@@ -225,55 +227,61 @@ export default function TopBar({
         type="file"
         ref={fileInputRef}
         style={{ display: 'none' }}
-        accept=".json"
+        accept=".flow,.json"
         onChange={handleFileChange}
       />
       {/* Brand App Icon & Logo */}
-      <div 
+      <button
+        type="button"
         onClick={() => window.location.href = '/'}
         style={{
           display: 'flex',
           alignItems: 'center',
-          gap: 6,
-          marginRight: 12,
+          gap: 7,
+          marginRight: 10,
           cursor: 'pointer',
+          background: 'transparent',
+          border: 'none',
+          padding: '2px 4px',
+          borderRadius: 5,
         }}
       >
         <img
           src="/flowide.png"
-          alt="Flow-IDE Logo"
+          alt=""
           style={{
-            width: 22,
-            height: 22,
+            width: 20,
+            height: 20,
             objectFit: 'contain',
           }}
         />
-        <div style={{
+        <span style={{
           fontWeight: 700,
-          fontSize: 12,
+          fontSize: 12.5,
           color: 'var(--color-text-bright)',
-          letterSpacing: '0.5px',
+          letterSpacing: '-0.01em',
         }}>
-          FLOW-IDE
-        </div>
-      </div>
+          Flow IDE
+        </span>
+      </button>
 
       {/* Desktop App Dropdown Menus */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 2, marginRight: 16 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 2, marginRight: 12 }}>
         {Object.entries(menus).map(([menuName, items]) => (
           <div key={menuName} style={{ position: 'relative' }}>
             <button
+              type="button"
               onClick={() => setActiveMenu(activeMenu === menuName ? null : menuName)}
               onMouseEnter={() => activeMenu && setActiveMenu(menuName)}
+              className="ui-hover-surface"
               style={{
                 background: activeMenu === menuName ? 'var(--color-bg-hover)' : 'transparent',
                 border: 'none',
                 color: activeMenu === menuName ? 'var(--color-text-bright)' : 'var(--color-text-normal)',
-                fontSize: 11,
+                fontSize: 12,
                 padding: '4px 8px',
                 borderRadius: 4,
                 cursor: 'pointer',
-                transition: 'background 0.1s',
               }}
             >
               {menuName}
@@ -286,14 +294,14 @@ export default function TopBar({
                 />
                 <div style={{
                   position: 'absolute',
-                  top: 26,
+                  top: 28,
                   left: 0,
                   background: 'var(--color-dropdown-bg)',
-                  backdropFilter: 'blur(16px)',
+                  backdropFilter: 'blur(12px)',
                   border: '1px solid var(--color-border)',
                   borderRadius: 6,
                   boxShadow: '0 12px 32px var(--color-shadow)',
-                  minWidth: 165,
+                  minWidth: 175,
                   zIndex: 20,
                   padding: '4px 0',
                 }}>
@@ -306,38 +314,13 @@ export default function TopBar({
 
                     return (
                       <button
+                        type="button"
                         key={item}
                         onClick={() => handleMenuAction(menuName, item)}
-                        style={{
-                          width: '100%',
-                          textAlign: 'left',
-                          background: 'transparent',
-                          border: 'none',
-                          color: 'var(--color-text-normal)',
-                          fontSize: 11,
-                          padding: '6px 12px',
-                          cursor: 'pointer',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                        }}
-                        onMouseEnter={e => {
-                          e.currentTarget.style.background = 'var(--color-accent)'
-                          e.currentTarget.style.color = '#ffffff'
-                        }}
-                        onMouseLeave={e => {
-                          e.currentTarget.style.background = 'transparent'
-                          e.currentTarget.style.color = 'var(--color-text-normal)'
-                        }}
+                        className="ui-menu-item"
                       >
                         <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <span style={{ 
-                            width: 10, 
-                            display: 'inline-block', 
-                            color: 'var(--color-accent)', 
-                            fontWeight: 'bold',
-                            fontSize: 10
-                          }}>
+                          <span className="ui-menu-check">
                             {isChecked ? '✓' : ''}
                           </span>
                           {item}
@@ -352,53 +335,81 @@ export default function TopBar({
         ))}
       </div>
 
-
-
-      {/* Package Validation Status */}
-      {activeCanvas === 'flow' && activePackageId && componentPackages[activePackageId] && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, paddingLeft: 4 }}>
-          <div style={{
+      {/* Inline import error banner */}
+      {importError && (
+        <div
+          role="alert"
+          style={{
             display: 'flex',
             alignItems: 'center',
-            gap: 8,
-            background: (componentPackages[activePackageId].validationErrors || []).length > 0 ? '#3b1c1c' : '#1c2e24',
-            border: `1px solid ${(componentPackages[activePackageId].validationErrors || []).length > 0 ? '#572929' : '#2d4c38'}`,
-            borderRadius: 4,
-            padding: '3px 8px',
-            height: 22,
-          }}>
-            <div style={{
-              width: 6,
-              height: 6,
-              borderRadius: '50%',
-              background: (componentPackages[activePackageId].validationErrors || []).length > 0 ? '#ef5f5f' : '#45b872',
-            }} />
-            <span style={{ 
-              fontSize: 10, 
-              fontWeight: 700, 
-              color: (componentPackages[activePackageId].validationErrors || []).length > 0 ? '#ef5f5f' : '#45b872',
-              fontFamily: 'monospace' 
-            }}>
-              PACKAGE VALIDATION: {(componentPackages[activePackageId].validationErrors || []).length > 0 
-                ? `${(componentPackages[activePackageId].validationErrors || []).length} WARNINGS` 
-                : 'PASS'}
-            </span>
-          </div>
-          
-          {/* Display details tooltip/popover when hovered/clicked if there are warnings */}
-          {(componentPackages[activePackageId].validationErrors || []).length > 0 && (
-            <span style={{ fontSize: 9.5, color: '#ef5f5f', fontStyle: 'italic', marginLeft: 4 }}>
-              ({(componentPackages[activePackageId].validationErrors || []).map(e => e.message).join(', ')})
-            </span>
-          )}
+            gap: 6,
+            background: 'var(--color-danger-bg)',
+            border: '1px solid var(--color-danger-border)',
+            color: 'var(--color-danger)',
+            borderRadius: 5,
+            padding: '2px 8px',
+            fontSize: 11,
+            maxWidth: 340,
+          }}
+        >
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{importError}</span>
+          <button
+            type="button"
+            onClick={() => setImportError(null)}
+            aria-label="Dismiss import error"
+            className="ui-icon-btn"
+            style={{ color: 'var(--color-danger)', padding: 1 }}
+          >
+            <X size={12} />
+          </button>
         </div>
       )}
+
+      {/* Package Validation Status */}
+      {activeCanvas === 'flow' && activePackageId && componentPackages[activePackageId] && (() => {
+        const errors = componentPackages[activePackageId].validationErrors || []
+        const hasErrors = errors.length > 0
+        return (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, paddingLeft: 4 }}>
+            <div style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+              background: hasErrors ? 'var(--color-danger-bg)' : 'var(--color-success-bg)',
+              border: `1px solid ${hasErrors ? 'var(--color-danger-border)' : 'var(--color-success-border)'}`,
+              borderRadius: 4,
+              padding: '2px 8px',
+              height: 22,
+            }}>
+              <div style={{
+                width: 6,
+                height: 6,
+                borderRadius: '50%',
+                background: hasErrors ? 'var(--color-danger)' : 'var(--color-success)',
+              }} />
+              <span style={{
+                fontSize: 11,
+                fontWeight: 600,
+                color: hasErrors ? 'var(--color-danger)' : 'var(--color-success)',
+              }}>
+                {hasErrors ? `${errors.length} ${errors.length === 1 ? 'issue' : 'issues'}` : 'Package valid'}
+              </span>
+            </div>
+
+            {hasErrors && (
+              <span style={{ fontSize: 11, color: 'var(--color-danger)', marginLeft: 2 }}>
+                {errors.map(e => e.message).join(', ')}
+              </span>
+            )}
+          </div>
+        )
+      })()}
 
       {/* Center Spacer */}
       <div style={{ flex: 1 }} />
 
       {/* Right Side Info & Workspace Actions */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
         {project && (() => {
           const activeBoardId = project.hardware?.boardId || project.platform || ''
           const boardLabel = (activeBoardId && getBoard(activeBoardId)?.name) || activeBoardId || 'Unconfigured'
@@ -408,26 +419,28 @@ export default function TopBar({
               alignItems: 'center',
               gap: 6,
               background: 'var(--color-bg-subtle)',
-              borderRadius: 4,
+              borderRadius: 5,
               padding: '4px 10px',
-              fontSize: 11,
+              fontSize: 11.5,
               color: 'var(--color-text-normal)',
             }}>
               {activeBoardId.toLowerCase().includes('arduino') ? (
-                <ArduinoIcon size={14} color="#00c4b4" />
+                <ArduinoIcon size={14} color="var(--color-power)" />
               ) : (
-                <Cpu className="w-3.5 h-3.5 text-[#3d8bff]" />
+                <Cpu className="w-3.5 h-3.5" style={{ color: 'var(--color-accent)' }} />
               )}
               <span style={{ fontWeight: 600, color: 'var(--color-text-bright)' }}>{project.name}</span>
-              <span style={{ color: 'var(--color-text-dim)' }}>|</span>
-              <span style={{ fontSize: 10, fontFamily: 'monospace', color: 'var(--color-text-dim)' }}>
-                {boardLabel.toUpperCase()}
+              <span style={{ color: 'var(--color-border)' }}>|</span>
+              <span style={{ fontSize: 11, color: 'var(--color-text-dim)' }}>
+                {boardLabel}
               </span>
             </div>
           )
         })()}
 
         <button
+          type="button"
+          className="ui-topbar-btn"
           onClick={() => {
             if (onSimulationOpen) {
               onSimulationOpen()
@@ -435,97 +448,37 @@ export default function TopBar({
               usePanelStore.getState().openSimulationPanel()
             }
           }}
-          style={{
-            background: 'var(--color-bg-subtle)',
-            border: 'none',
-            color: 'var(--color-text-normal)',
-            fontSize: 11,
-            padding: '4px 10px',
-            borderRadius: 4,
-            cursor: 'pointer',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 5,
-            transition: 'all 0.15s',
-            whiteSpace: 'nowrap',
-          }}
-          onMouseEnter={e => {
-            e.currentTarget.style.background = 'var(--color-bg-hover)'
-            e.currentTarget.style.color = 'var(--color-text-bright)'
-          }}
-          onMouseLeave={e => {
-            e.currentTarget.style.background = 'var(--color-bg-subtle)'
-            e.currentTarget.style.color = 'var(--color-text-normal)'
-          }}
         >
-          <Play className="w-3.5 h-3.5 text-[#22c55e]" />
-          Simulation Panel
+          <Play className="w-3.5 h-3.5" style={{ color: 'var(--color-success)' }} />
+          Simulation
           {simState.running && (
             <span
               style={{
                 width: 6,
                 height: 6,
                 borderRadius: '50%',
-                background: '#22c55e',
-                boxShadow: '0 0 6px #22c55e',
+                background: 'var(--color-success)',
               }}
             />
           )}
         </button>
 
         <button
+          type="button"
+          className="ui-topbar-btn"
           onClick={onCodeOpen}
-          style={{
-            background: 'var(--color-bg-subtle)',
-            border: 'none',
-            color: 'var(--color-text-normal)',
-            fontSize: 11,
-            padding: '4px 10px',
-            borderRadius: 4,
-            cursor: 'pointer',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 4,
-            transition: 'all 0.15s',
-          }}
-          onMouseEnter={e => {
-            e.currentTarget.style.background = 'var(--color-bg-hover)'
-            e.currentTarget.style.color = 'var(--color-text-bright)'
-          }}
-          onMouseLeave={e => {
-            e.currentTarget.style.background = 'var(--color-bg-subtle)'
-            e.currentTarget.style.color = 'var(--color-text-normal)'
-          }}
         >
-          <Code className="w-3.5 h-3.5 text-[#e66e19]" /> Code Output
+          <Code className="w-3.5 h-3.5" style={{ color: 'var(--color-warning)' }} /> Code
         </button>
 
         <button
+          type="button"
+          className="ui-topbar-exit"
           onClick={() => { localStorage.removeItem('fp_project'); window.location.href = '/' }}
-          style={{
-            background: 'transparent',
-            border: 'none',
-            color: 'var(--color-text-dim)',
-            fontSize: 11,
-            cursor: 'pointer',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 3,
-          }}
-          onMouseEnter={e => e.currentTarget.style.color = 'var(--color-text-normal)'}
-          onMouseLeave={e => e.currentTarget.style.color = 'var(--color-text-dim)'}
         >
           <LogOut className="w-3.5 h-3.5" /> Exit
         </button>
       </div>
-
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept=".flow,.json"
-        onChange={handleFileChange}
-        style={{ display: 'none' }}
-      />
     </div>
   )
 }

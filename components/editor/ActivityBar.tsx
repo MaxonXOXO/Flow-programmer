@@ -1,59 +1,56 @@
 'use client'
 
 import { useFlowStore } from '@/store/userFlowStore'
+import { usePanelStore } from '@/store/usePanelStore'
+import { useSettingsStore } from '@/store/useSettingsStore'
 import { 
   LayoutGrid, 
   Network, 
   Code2, 
-  Package, 
   LineChart, 
   Settings
 } from 'lucide-react'
 
 export default function ActivityBar() {
   const { activeSidebarPanel, toggleSidebarPanel, showSidebar } = useFlowStore()
+  const openCodePanel = usePanelStore((s) => s.openCodePanel)
+  const openSimulationPanel = usePanelStore((s) => s.openSimulationPanel)
+  const openPreferences = useSettingsStore((s) => s.openPreferences)
 
-  const items = [
+  const topItems = [
     {
       id: 'explorer' as const,
       label: 'Explorer',
       icon: LayoutGrid,
-      enabled: true,
+      active: showSidebar && activeSidebarPanel === 'explorer',
+      onClick: () => toggleSidebarPanel('explorer'),
     },
     {
       id: 'components' as const,
-      label: 'Components Palette',
+      label: 'Components',
       icon: Network,
-      enabled: true,
+      active: showSidebar && activeSidebarPanel === 'components',
+      onClick: () => toggleSidebarPanel('components'),
     },
     {
       id: 'code' as const,
-      label: 'Logic & AST Compiler',
+      label: 'Code & Build',
       icon: Code2,
-      enabled: false,
-    },
-    {
-      id: 'packages' as const,
-      label: 'Package Manager',
-      icon: Package,
-      enabled: false,
+      active: false,
+      onClick: openCodePanel,
     },
     {
       id: 'simulation' as const,
-      label: 'Hardware Simulation',
+      label: 'Simulation',
       icon: LineChart,
-      enabled: false,
-    },
-    {
-      id: 'settings' as const,
-      label: 'Project Settings',
-      icon: Settings,
-      enabled: false,
+      active: false,
+      onClick: openSimulationPanel,
     },
   ]
 
   return (
-    <div
+    <nav
+      aria-label="Primary workspace navigation"
       style={{
         width: 48,
         height: '100%',
@@ -62,55 +59,28 @@ export default function ActivityBar() {
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
-        justifyContent: 'flex-start',
+        justifyContent: 'space-between',
         paddingTop: 8,
-        paddingBottom: 12,
+        paddingBottom: 10,
         userSelect: 'none',
         zIndex: 20,
       }}
     >
-      {/* Top Main Navigation Items */}
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: '100%' }}>
-        {items.map((item) => {
+        {topItems.map((item) => {
           const Icon = item.icon
-          const isActive = showSidebar && activeSidebarPanel === item.id
-
           return (
-            <div
+            <button
+              type="button"
               key={item.id}
               title={item.label}
-              onClick={() => {
-                if (item.enabled && (item.id === 'explorer' || item.id === 'components')) {
-                  toggleSidebarPanel(item.id)
-                }
-              }}
-              style={{
-                width: 48,
-                height: 44,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                position: 'relative',
-                cursor: item.enabled ? 'pointer' : 'default',
-                opacity: item.enabled ? 1 : 0.4,
-                color: isActive ? 'var(--color-text-bright)' : 'var(--color-text-dim)',
-                transition: 'all 0.15s ease',
-              }}
-              onMouseEnter={(e) => {
-                if (item.enabled && !isActive) {
-                  e.currentTarget.style.color = 'var(--color-text-bright)'
-                  e.currentTarget.style.background = 'var(--color-bg-hover)'
-                }
-              }}
-              onMouseLeave={(e) => {
-                if (item.enabled && !isActive) {
-                  e.currentTarget.style.color = 'var(--color-text-dim)'
-                  e.currentTarget.style.background = 'transparent'
-                }
-              }}
+              aria-label={item.label}
+              aria-pressed={item.active}
+              data-active={item.active ? 'true' : 'false'}
+              onClick={item.onClick}
+              className="ui-activity-item"
             >
-              {/* Active Indicator Strip on Left */}
-              {isActive && (
+              {item.active && (
                 <div
                   style={{
                     position: 'absolute',
@@ -120,16 +90,24 @@ export default function ActivityBar() {
                     width: 2,
                     background: 'var(--color-accent-blue)',
                     borderRadius: '0 2px 2px 0',
-                    boxShadow: '0 0 8px var(--color-accent-blue)',
                   }}
                 />
               )}
-
               <Icon className="w-5 h-5" />
-            </div>
+            </button>
           )
         })}
       </div>
-    </div>
+
+      <button
+        type="button"
+        title="Settings"
+        aria-label="Settings"
+        onClick={() => openPreferences()}
+        className="ui-activity-item"
+      >
+        <Settings className="w-5 h-5" />
+      </button>
+    </nav>
   )
 }

@@ -307,31 +307,31 @@ export default function PropertiesPanel() {
           width: 52,
           height: 52,
           borderRadius: '50%',
-          background: 'rgba(255,255,255,0.02)',
+          background: 'var(--color-bg-subtle)',
           border: '1px dashed var(--color-border)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          color: 'var(--color-text-dim)',
+          color: 'var(--color-accent)',
         }}>
-          <SlidersHorizontal className="w-6 h-6 text-[#3b82f6]" />
+          <SlidersHorizontal className="w-5 h-5" />
         </div>
         <div style={{ 
-          fontSize: 12, 
+          fontSize: 12.5, 
           fontWeight: 600,
           color: 'var(--color-text-bright)',
           textAlign: 'center', 
         }}>
-          No Node Selected
+          No node selected
         </div>
         <div style={{ 
-          fontSize: 10.5, 
+          fontSize: 11.5, 
           color: 'var(--color-text-dim)', 
           textAlign: 'center', 
           lineHeight: 1.5,
-          maxWidth: 180,
+          maxWidth: 190,
         }}>
-          Click any component or flow node on the canvas to inspect its behavior and edit properties.
+          Select a component or flow node on the canvas to edit its properties.
         </div>
       </div>
     )
@@ -423,8 +423,8 @@ export default function PropertiesPanel() {
               width: 28,
               height: 28,
               borderRadius: 6,
-              background: isFlowPackageComponent(node) ? 'rgba(47, 209, 139, 0.12)' : 'rgba(59, 130, 246, 0.12)',
-              border: `1px solid ${isFlowPackageComponent(node) ? 'rgba(47, 209, 139, 0.3)' : 'rgba(59, 130, 246, 0.3)'}`,
+              background: isFlowPackageComponent(node) ? 'var(--color-success-bg)' : 'var(--color-accent-dim)',
+              border: `1px solid ${isFlowPackageComponent(node) ? 'var(--color-success-border)' : 'var(--color-border)'}`,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -432,18 +432,16 @@ export default function PropertiesPanel() {
               {renderNodeIcon(rawNodeType, node)}
             </div>
             <div>
-              <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-text-bright)' }}>
+              <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text-bright)' }}>
                 {meta.title}
               </div>
               <div style={{ 
-                fontSize: 8.5, 
-                fontWeight: 700,
+                fontSize: 10.5, 
+                fontWeight: 500,
                 color: 'var(--color-accent)', 
-                textTransform: 'uppercase', 
-                marginTop: 2, 
-                letterSpacing: '0.5px' 
+                marginTop: 1,
               }}>
-                {meta.category}
+                {meta.category.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase())}
               </div>
             </div>
           </div>
@@ -453,35 +451,27 @@ export default function PropertiesPanel() {
         <div style={{ marginTop: 2 }}>
           <label style={{ 
             display: 'block', 
-            fontSize: 9, 
+            fontSize: 11, 
             color: 'var(--color-text-dim)', 
-            fontWeight: 700, 
-            textTransform: 'uppercase', 
+            fontWeight: 500, 
             marginBottom: 4 
           }}>
-            Display Label
+            Display label
           </label>
           <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
             <input
               value={data.label || ''}
               onChange={e => handleLabelChange(e.target.value)}
               placeholder="Custom node label..."
+              className="ui-field"
               style={{
-                width: '100%',
-                background: 'rgba(0, 0, 0, 0.3)',
-                border: '1px solid rgba(255, 255, 255, 0.12)',
-                borderRadius: 4,
                 padding: '5px 8px 5px 24px',
-                color: 'var(--color-text-bright)',
-                fontSize: 11,
-                fontWeight: 600,
-                outline: 'none',
-                transition: 'all 0.15s ease',
+                fontSize: 11.5,
+                fontWeight: 500,
+                borderRadius: 5,
               }}
-              onFocus={e => { e.currentTarget.style.borderColor = 'var(--color-border-focus)' }}
-              onBlur={e => { e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.12)' }}
             />
-            <Edit3 className="w-3 h-3 text-[var(--color-text-dim)] absolute left-2 pointer-events-none" />
+            <Edit3 className="w-3 h-3 absolute left-2 pointer-events-none" style={{ color: 'var(--color-text-dim)' }} />
           </div>
         </div>
       </div>

@@ -115,9 +115,9 @@ export default function PreferencesModal() {
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
-            <Sliders className="w-4 h-4 text-[#5fa3ff]" />
-            <span style={{ fontSize: 13, fontWeight: 800, color: 'var(--color-text-bright)', letterSpacing: '0.5px' }}>
-              PREFERENCES
+            <Sliders className="w-4 h-4" style={{ color: 'var(--color-accent)' }} />
+            <span style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--color-text-bright)', letterSpacing: '-0.01em' }}>
+              Preferences
             </span>
           </div>
 
@@ -127,19 +127,11 @@ export default function PreferencesModal() {
           </div>
 
           <button
+            type="button"
             onClick={closePreferences}
-            style={{
-              background: 'transparent',
-              border: 'none',
-              color: 'var(--color-text-dim)',
-              cursor: 'pointer',
-              padding: 4,
-              display: 'flex',
-              alignItems: 'center',
-              borderRadius: 4,
-            }}
-            onMouseEnter={e => e.currentTarget.style.color = '#ff5f9e'}
-            onMouseLeave={e => e.currentTarget.style.color = 'var(--color-text-dim)'}
+            aria-label="Close preferences"
+            className="ui-icon-btn"
+            style={{ padding: 5 }}
           >
             <X className="w-4 h-4" />
           </button>

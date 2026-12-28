@@ -150,7 +150,7 @@ export default function ProjectExplorer() {
             <div>
               <TreeFolderHeader
                 title="Hardware"
-                icon={activeBoardId.toLowerCase().includes('arduino') ? <ArduinoIcon size={15} color="#00c4b4" /> : <Cpu className="w-4 h-4 text-[#60a5fa]" />}
+                icon={activeBoardId.toLowerCase().includes('arduino') ? <ArduinoIcon size={15} color="var(--color-accent)" /> : <Cpu className="w-4 h-4" style={{ color: 'var(--color-accent)' }} />}
                 expanded={sections.hardware}
                 onToggle={() => toggleSection('hardware')}
                 depth={1}
@@ -160,7 +160,7 @@ export default function ProjectExplorer() {
                   {/* Target Board Node */}
                   <TreeItem
                     title={activeBoardTitle}
-                    icon={activeBoardId.toLowerCase().includes('arduino') ? <ArduinoIcon size={14} color="#00c4b4" /> : <Cpu className="w-4 h-4 text-[#60a5fa]" />}
+                    icon={activeBoardId.toLowerCase().includes('arduino') ? <ArduinoIcon size={14} color="var(--color-accent)" /> : <Cpu className="w-4 h-4" style={{ color: 'var(--color-accent)' }} />}
                     isActive={activeDocumentId === 'schema' && Boolean(boardNode && selectedNodeId === boardNode.id)}
                     onClick={() => {
                       openDocument({
@@ -185,8 +185,8 @@ export default function ProjectExplorer() {
                         title={label}
                         icon={getComponentPackageIcon(comp, {
                           className: 'w-4 h-4',
-                          color: '#2fd18b',
-                          fallback: <Layers className="w-4 h-4 text-[#64748b]" />
+                          color: 'var(--color-power)',
+                          fallback: <Layers className="w-4 h-4" style={{ color: 'var(--color-text-dim)' }} />
                         })}
                         isActive={isSelected}
                         onClick={() => {
@@ -354,7 +354,7 @@ export default function ProjectExplorer() {
             <div>
               <TreeFolderHeader
                 title="Packages"
-                icon={<Package className="w-4 h-4 text-[#3b82f6]" />}
+                icon={<Package className="w-4 h-4" style={{ color: 'var(--color-accent)' }} />}
                 expanded={sections.packages}
                 onToggle={() => toggleSection('packages')}
                 depth={1}
@@ -375,8 +375,8 @@ export default function ProjectExplorer() {
                           title={pkg.name}
                           icon={getComponentPackageIcon(pkg, {
                             className: 'w-4 h-4',
-                            color: '#38bdf8',
-                            fallback: <Package className="w-4 h-4 text-[#3b82f6]" />
+                            color: 'var(--color-accent)',
+                            fallback: <Package className="w-4 h-4" style={{ color: 'var(--color-accent)' }} />
                           })}
                           isActive={isActive}
                           onClick={() => {

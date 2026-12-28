@@ -11,9 +11,6 @@ import { usePanelStore } from '@/store/usePanelStore'
 
 import { useSettingsStore } from '@/store/useSettingsStore'
 import { 
-  GitBranch, 
-  AlertCircle, 
-  AlertTriangle, 
   Cpu, 
   Workflow, 
   Activity, 
@@ -96,69 +93,23 @@ export default function EditorPage() {
       </div>
       
       {/* IDE Status Bar */}
-      <div style={{
-        height: 24,
-        background: 'var(--color-bg-header)',
-        borderTop: '1px solid var(--color-border)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        padding: '0 8px',
-        fontSize: 11,
-        fontFamily: 'var(--font-sans)',
-        color: 'var(--color-text-dim)',
-        userSelect: 'none',
-        zIndex: 50,
-      }}>
-        {/* Left Segment: VCS, Diagnostics, Selection */}
+      <footer
+        style={{
+          height: 24,
+          background: 'var(--color-bg-header)',
+          borderTop: '1px solid var(--color-border)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          padding: '0 8px',
+          fontSize: 11,
+          color: 'var(--color-text-dim)',
+          userSelect: 'none',
+          zIndex: 50,
+        }}
+      >
+        {/* Left Segment: Active Selection */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-          {/* Git Branch */}
-          <div
-            title="Git Branch: master"
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 5,
-              padding: '2px 8px',
-              borderRadius: 3,
-              cursor: 'pointer',
-              transition: 'background 0.1s',
-            }}
-            onMouseEnter={e => { e.currentTarget.style.background = 'var(--color-bg-hover)' }}
-            onMouseLeave={e => { e.currentTarget.style.background = 'transparent' }}
-          >
-            <GitBranch className="w-3 h-3 text-[#38bdf8]" />
-            <span style={{ color: 'var(--color-text-normal)', fontWeight: 600 }}>master</span>
-          </div>
-
-          {/* Diagnostics / Problems */}
-          <div
-            title="Problems: 0 errors, 0 warnings"
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              padding: '2px 8px',
-              borderRadius: 3,
-              cursor: 'pointer',
-              transition: 'background 0.1s',
-            }}
-            onMouseEnter={e => { e.currentTarget.style.background = 'var(--color-bg-hover)' }}
-            onMouseLeave={e => { e.currentTarget.style.background = 'transparent' }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
-              <AlertCircle className="w-3 h-3 text-[#10b981]" />
-              <span style={{ color: 'var(--color-text-dim)' }}>0</span>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
-              <AlertTriangle className="w-3 h-3 text-[#f59e0b]" />
-              <span style={{ color: 'var(--color-text-dim)' }}>0</span>
-            </div>
-          </div>
-
-          <div style={{ width: 1, height: 12, background: 'var(--color-border)', margin: '0 2px' }} />
-
-          {/* Active Selection */}
           <div
             style={{
               display: 'flex',
@@ -170,46 +121,40 @@ export default function EditorPage() {
           >
             {selectedLabel ? (
               <>
-                <Layers className="w-3 h-3 text-[#38bdf8]" />
+                <Layers className="w-3 h-3" style={{ color: 'var(--color-accent)' }} />
                 <span style={{ color: 'var(--color-text-bright)', fontWeight: 500 }}>{selectedLabel}</span>
               </>
             ) : (
               <>
-                <CheckCircle2 className="w-3 h-3 text-[#10b981]" />
+                <CheckCircle2 className="w-3 h-3" style={{ color: 'var(--color-success)' }} />
                 <span style={{ color: 'var(--color-text-dim)' }}>Ready</span>
               </>
             )}
           </div>
         </div>
 
-        {/* Right Segment: Board Target, Document View, Simulation, Encoding */}
+        {/* Right Segment: Board Target, Document View, Simulation */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-          {/* Target Board */}
           <div
-            title={`Target Architecture: ${project?.hardware?.targetId || project?.hardware?.boardId || project?.platform || 'No Target Configured'}`}
+            title={`Target architecture: ${project?.hardware?.targetId || project?.hardware?.boardId || project?.platform || 'No target configured'}`}
             style={{
               display: 'flex',
               alignItems: 'center',
               gap: 5,
               padding: '2px 8px',
               borderRadius: 3,
-              cursor: 'pointer',
-              transition: 'background 0.1s',
             }}
-            onMouseEnter={e => { e.currentTarget.style.background = 'var(--color-bg-hover)' }}
-            onMouseLeave={e => { e.currentTarget.style.background = 'transparent' }}
           >
-            <Cpu className="w-3 h-3 text-[#00c4b4]" />
+            <Cpu className="w-3 h-3" style={{ color: 'var(--color-power)' }} />
             <span style={{ color: 'var(--color-text-normal)', fontWeight: 500 }}>
-              {project?.hardware?.targetId || project?.hardware?.boardId || (project?.platform ? project.platform.toUpperCase() : 'No Target')}
+              {project?.hardware?.targetId || project?.hardware?.boardId || (project?.platform ? project.platform : 'No target')}
             </span>
           </div>
 
           <div style={{ width: 1, height: 12, background: 'var(--color-border)', margin: '0 2px' }} />
 
-          {/* Active Canvas / View */}
           <div
-            title={`Active Workspace: ${activeDocument?.title || 'Main Flow'}`}
+            title={`Active workspace: ${activeDocument?.title || 'Main Flow'}`}
             style={{
               display: 'flex',
               alignItems: 'center',
@@ -218,12 +163,12 @@ export default function EditorPage() {
               borderRadius: 3,
             }}
           >
-            <Workflow className="w-3 h-3 text-[#f59e0b]" />
+            <Workflow className="w-3 h-3" style={{ color: 'var(--color-warning)' }} />
             <span style={{ color: 'var(--color-text-normal)' }}>
               {String(activeDocument?.title || 'Main Flow').replace(/^(📦|🔓)\s*/, '')}
             </span>
             {subFlowStack.length > 0 && (
-              <span style={{ color: '#38bdf8', fontSize: 10, fontWeight: 700 }}>
+              <span style={{ color: 'var(--color-accent)', fontSize: 10.5, fontWeight: 600 }}>
                 (L{subFlowStack.length})
               </span>
             )}
@@ -231,11 +176,11 @@ export default function EditorPage() {
 
           <div style={{ width: 1, height: 12, background: 'var(--color-border)', margin: '0 2px' }} />
 
-          {/* Simulation Status */}
           <button
             type="button"
             onClick={() => usePanelStore.getState().openSimulationPanel()}
-            title={`Simulation Engine: ${simState.running ? 'Running' : 'Idle'} — click to open Simulation Panel`}
+            title={`Simulation engine: ${simState.running ? 'Running' : 'Idle'}. Click to open Simulation panel.`}
+            className="ui-hover-surface"
             style={{
               display: 'flex',
               alignItems: 'center',
@@ -246,29 +191,16 @@ export default function EditorPage() {
               border: 'none',
               cursor: 'pointer',
               fontSize: 11,
-              fontFamily: 'var(--font-sans)',
+              fontFamily: 'inherit',
             }}
           >
-            <Activity className="w-3 h-3" style={{ color: simState.running ? '#22c55e' : '#64748b' }} />
-            <span style={{ color: simState.running ? '#22c55e' : 'var(--color-text-dim)' }}>
+            <Activity className="w-3 h-3" style={{ color: simState.running ? 'var(--color-success)' : 'var(--color-text-dim)' }} />
+            <span style={{ color: simState.running ? 'var(--color-success)' : 'var(--color-text-dim)' }}>
               Sim: {simState.running ? 'Running' : 'Idle'}
             </span>
           </button>
-
-          <div style={{ width: 1, height: 12, background: 'var(--color-border)', margin: '0 2px' }} />
-
-          {/* Encoding */}
-          <div
-            style={{
-              padding: '2px 8px',
-              color: 'var(--color-text-dim)',
-              fontSize: 11,
-            }}
-          >
-            UTF-8
-          </div>
         </div>
-      </div>
+      </footer>
 
       <PreferencesModal />
     </div>
