@@ -49,6 +49,19 @@ const DEFAULT_MOCK_STATE_BY_PACKAGE: Record<string, (params: Record<string, any>
   l293d: () => ({ speed: 0, direction: 'Forward' }),
 };
 
+const BUILTIN_CONSTANTS: Record<string, number | boolean> = {
+  HIGH: 1,
+  LOW: 0,
+  INPUT: 0,
+  OUTPUT: 1,
+  INPUT_PULLUP: 2,
+  true: true,
+  false: false,
+  TRUE: true,
+  FALSE: false,
+  LED_BUILTIN: 13,
+};
+
 const LEGACY_CALLEE_TO_PACKAGE: Record<string, string> = {
   dht: 'dht11',
   ultrasonic: 'ultrasonic_hcsr04',
@@ -184,6 +197,8 @@ export class SimulationEngine {
   private cycleCount = 0;
   private lastNodeId: string | null = null;
   private lastFrameVariables: Record<string, any> = {};
+  private pinToComponentKey: Record<string, string> = {};
+  private startTimeMs = Date.now();
   private hardwareStates: Record<string, any> = {};
   private instanceIdIndex: Record<string, string> = {};
   private packageIdIndex: Record<string, string[]> = {};
@@ -210,6 +225,8 @@ export class SimulationEngine {
     this.cycleCount = 0;
     this.lastNodeId = null;
     this.lastFrameVariables = {};
+    this.pinToComponentKey = {};
+    this.startTimeMs = Date.now();
     this.hardwareStates = {};
     this.instanceIdIndex = {};
     this.packageIdIndex = {};
@@ -308,14 +325,22 @@ export class SimulationEngine {
     }
 
     for (const binding of ir.pinBindings || []) {
-      if (binding.boardPin && !this.pinStates[binding.boardPin]) {
-        this.pinStates[binding.boardPin] = {
-          pin: binding.boardPin,
-          mode: 'OUTPUT',
-          value: 0,
-          kind: 'digital',
-          lastUpdatedStep: 0,
-        };
+      if (binding.boardPin) {
+        if (!this.pinStates[binding.boardPin]) {
+          this.pinStates[binding.boardPin] = {
+            pin: binding.boardPin,
+            mode: 'OUTPUT',
+            value: 0,
+            kind: 'digital',
+            lastUpdatedStep: 0,
+          };
+        }
+        const resolvedCompKey =
+          this.resolveHardwareStateKey(binding.instanceName) ||
+          this.resolveHardwareStateKey(binding.componentInstanceId);
+        if (resolvedCompKey) {
+          this.pinToComponentKey[binding.boardPin] = resolvedCompKey;
+        }
       }
     }
 
@@ -413,15 +438,25 @@ export class SimulationEngine {
     return out;
   }
 
+  private resolvePinKey(rawPin: string): string {
+    const pin = String(rawPin || '');
+    if (!pin) return pin;
+    if (this.pinStates[pin]) return pin;
+    if (/^\d+$/.test(pin) && this.pinStates[`D${pin}`]) return `D${pin}`;
+    if (/^D(\d+)$/i.test(pin) && this.pinStates[pin.slice(1)]) return pin.slice(1);
+    return pin;
+  }
+
   public setPinInput(pin: string, value: number, kind: 'digital' | 'analog' = 'digital'): void {
     if (!pin) return;
+    const pinKey = this.resolvePinKey(pin);
     const normalized =
       kind === 'digital'
         ? Number(value) ? 1 : 0
         : Math.max(0, Math.min(1023, Math.round(Number(value) || 0)));
-    const existing = this.pinStates[pin];
-    this.pinStates[pin] = {
-      pin,
+    const existing = this.pinStates[pinKey];
+    this.pinStates[pinKey] = {
+      pin: pinKey,
       mode: existing?.mode === 'INPUT_PULLUP' ? 'INPUT_PULLUP' : 'INPUT',
       value: normalized,
       kind,
@@ -611,15 +646,16 @@ export class SimulationEngine {
       }
 
       case 'PinMode': {
-        const existing = this.pinStates[stmt.pin];
+        const pinKey = this.resolvePinKey(stmt.pin);
+        const existing = this.pinStates[pinKey];
         const defaultValue =
           existing?.value !== undefined
             ? existing.value
             : stmt.mode === 'INPUT_PULLUP'
               ? 1
               : 0;
-        this.pinStates[stmt.pin] = {
-          pin: stmt.pin,
+        this.pinStates[pinKey] = {
+          pin: pinKey,
           mode: stmt.mode,
           value: defaultValue,
           kind: existing?.kind || 'digital',
@@ -629,34 +665,36 @@ export class SimulationEngine {
       }
 
       case 'DigitalWrite': {
+        const pinKey = this.resolvePinKey(stmt.pin);
         const val = this.evaluateIR(stmt.value, frame.variables);
         const normalized = val === true || val === 'HIGH' || Number(val) > 0 ? 1 : 0;
-        const existing = this.pinStates[stmt.pin];
-        this.pinStates[stmt.pin] = {
-          pin: stmt.pin,
+        const existing = this.pinStates[pinKey];
+        this.pinStates[pinKey] = {
+          pin: pinKey,
           mode: existing?.mode || 'OUTPUT',
           value: normalized,
           kind: 'digital',
           lastUpdatedStep: this.stepCount,
         };
-        const logMsg = `[MCU Pin] Pin ${stmt.pin} set to ${val}`;
+        const logMsg = `[MCU Pin] Pin ${pinKey} set to ${val}`;
         this.consoleLogs.push(logMsg);
         this.pushStructuredLog('pin', logMsg);
         return { currentNodeId: nodeId, done: false, log: logMsg };
       }
 
       case 'AnalogWrite': {
+        const pinKey = this.resolvePinKey(stmt.pin);
         const val = this.evaluateIR(stmt.value, frame.variables);
         const clamped = Math.max(0, Math.min(255, Math.round(Number(val) || 0)));
-        const existing = this.pinStates[stmt.pin];
-        this.pinStates[stmt.pin] = {
-          pin: stmt.pin,
+        const existing = this.pinStates[pinKey];
+        this.pinStates[pinKey] = {
+          pin: pinKey,
           mode: existing?.mode || 'OUTPUT',
           value: clamped,
           kind: 'analog',
           lastUpdatedStep: this.stepCount,
         };
-        const logMsg = `[MCU PWM] Pin ${stmt.pin} duty set to ${val}`;
+        const logMsg = `[MCU PWM] Pin ${pinKey} duty set to ${val}`;
         this.consoleLogs.push(logMsg);
         this.pushStructuredLog('pin', logMsg);
         return { currentNodeId: nodeId, done: false, log: logMsg };
@@ -955,18 +993,18 @@ export class SimulationEngine {
           }
 
           if (expr.callee === 'digitalWrite') {
-            const pin = String(this.evaluate(expr.arguments[0], frame.variables));
+            const pinKey = this.resolvePinKey(String(this.evaluate(expr.arguments[0], frame.variables)));
             const val = this.evaluate(expr.arguments[1], frame.variables);
             const normalized = val === true || val === 'HIGH' || Number(val) > 0 ? 1 : 0;
-            const existing = this.pinStates[pin];
-            this.pinStates[pin] = {
-              pin,
+            const existing = this.pinStates[pinKey];
+            this.pinStates[pinKey] = {
+              pin: pinKey,
               mode: existing?.mode || 'OUTPUT',
               value: normalized,
               kind: 'digital',
               lastUpdatedStep: this.stepCount,
             };
-            const logMsg = `[MCU Pin] Pin ${pin} set to ${val}`;
+            const logMsg = `[MCU Pin] Pin ${pinKey} set to ${val}`;
             this.consoleLogs.push(logMsg);
             this.pushStructuredLog('pin', logMsg);
             return { currentNodeId: nodeId, done: false, log: logMsg };
@@ -1088,12 +1126,14 @@ export class SimulationEngine {
       case 'Var':
         if (expr.name in variables) return variables[expr.name];
         if (expr.name in this.globals) return this.globals[expr.name];
+        if (expr.name in BUILTIN_CONSTANTS) return BUILTIN_CONSTANTS[expr.name];
         throw new Error(`Undeclared identifier reference: "${expr.name}"`);
       case 'DigitalRead': {
-        const existing = this.pinStates[expr.pin];
+        const pinKey = this.resolvePinKey(expr.pin);
+        const existing = this.pinStates[pinKey];
         if (!existing) {
-          this.pinStates[expr.pin] = {
-            pin: expr.pin,
+          this.pinStates[pinKey] = {
+            pin: pinKey,
             mode: 'INPUT',
             value: 0,
             kind: 'digital',
@@ -1104,10 +1144,11 @@ export class SimulationEngine {
         return existing.value ? 1 : 0;
       }
       case 'AnalogRead': {
-        const existing = this.pinStates[expr.pin];
+        const pinKey = this.resolvePinKey(expr.pin);
+        const existing = this.pinStates[pinKey];
         if (!existing) {
-          this.pinStates[expr.pin] = {
-            pin: expr.pin,
+          this.pinStates[pinKey] = {
+            pin: pinKey,
             mode: 'INPUT',
             value: 512,
             kind: 'analog',
@@ -1117,8 +1158,18 @@ export class SimulationEngine {
         }
         return Number(existing.value) || 0;
       }
-      case 'PulseIn':
+      case 'PulseIn': {
+        const pinKey = this.resolvePinKey(expr.pin);
+        const compKey =
+          this.pinToComponentKey[pinKey] ||
+          this.pinToComponentKey[expr.pin] ||
+          this.packageIdIndex['ultrasonic_hcsr04']?.[0];
+        const compState = compKey ? this.hardwareStates[compKey] : undefined;
+        if (compState && typeof compState.distance === 'number') {
+          return Math.round((Number(compState.distance) * 2) / 0.034);
+        }
         return 1000;
+      }
       case 'SerialReadInt': {
         const raw = this.serialInputQueue.shift();
         if (raw === undefined) return 0;
@@ -1135,11 +1186,36 @@ export class SimulationEngine {
         const val = this.evaluateIR(expr.operand, variables);
         if (expr.op === '!') return !val;
         if (expr.op === '-') return -val;
+        if (expr.op === '+') return +val;
         throw new Error(`Unsupported unary operator "${expr.op}"`);
       }
       case 'Call':
+        if (expr.callee === 'millis') {
+          return Date.now() - this.startTimeMs;
+        }
+        if (expr.callee === 'micros') {
+          return (Date.now() - this.startTimeMs) * 1000;
+        }
+        if (expr.callee === 'digitalRead') {
+          const pinArg = expr.args[0] ? this.resolvePinKey(String(this.evaluateIR(expr.args[0], variables))) : '';
+          if (pinArg) {
+            const existing = this.pinStates[pinArg];
+            if (!existing) {
+              this.pinStates[pinArg] = {
+                pin: pinArg,
+                mode: 'INPUT',
+                value: 0,
+                kind: 'digital',
+                lastUpdatedStep: this.stepCount,
+              };
+              return 0;
+            }
+            return existing.value ? 1 : 0;
+          }
+          return 0;
+        }
         if (expr.callee === 'analogRead') {
-          const pinArg = expr.args[0] ? String(this.evaluateIR(expr.args[0], variables)) : '';
+          const pinArg = expr.args[0] ? this.resolvePinKey(String(this.evaluateIR(expr.args[0], variables))) : '';
           if (pinArg) {
             const existing = this.pinStates[pinArg];
             if (!existing) {
@@ -1172,6 +1248,9 @@ export class SimulationEngine {
         if (expr.name in this.globals) {
           return this.globals[expr.name];
         }
+        if (expr.name in BUILTIN_CONSTANTS) {
+          return BUILTIN_CONSTANTS[expr.name];
+        }
         throw new Error(`Undeclared identifier reference: "${expr.name}"`);
 
       case 'BinaryExpression':
@@ -1185,12 +1264,26 @@ export class SimulationEngine {
         const val = this.evaluate(expr.argument, variables);
         if (expr.operator === '!') return !val;
         if (expr.operator === '-') return -val;
+        if (expr.operator === '+') return +val;
         throw new Error(`Unsupported unary operator "${expr.operator}"`);
       }
 
       case 'CallExpression':
+        if (expr.callee === 'millis') {
+          return Date.now() - this.startTimeMs;
+        }
+        if (expr.callee === 'micros') {
+          return (Date.now() - this.startTimeMs) * 1000;
+        }
+        if (expr.callee === 'digitalRead') {
+          const pinArg = expr.arguments[0] ? this.resolvePinKey(String(this.evaluate(expr.arguments[0], variables))) : '';
+          if (pinArg && this.pinStates[pinArg]) {
+            return this.pinStates[pinArg].value ? 1 : 0;
+          }
+          return 0;
+        }
         if (expr.callee === 'analogRead') {
-          const pinArg = expr.arguments[0] ? String(this.evaluate(expr.arguments[0], variables)) : '';
+          const pinArg = expr.arguments[0] ? this.resolvePinKey(String(this.evaluate(expr.arguments[0], variables))) : '';
           if (pinArg && this.pinStates[pinArg]) {
             return Number(this.pinStates[pinArg].value) || 0;
           }
@@ -1211,6 +1304,8 @@ export class SimulationEngine {
         return leftVal * rightVal;
       case '/':
         return leftVal / rightVal;
+      case '%':
+        return leftVal % rightVal;
       case '>':
         return leftVal > rightVal;
       case '<':
