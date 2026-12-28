@@ -3,6 +3,7 @@ import { FlowSettings } from '@/lib/settings/types'
 import { DEFAULT_SETTINGS } from '@/lib/settings/defaultSettings'
 import { settingsToYaml, yamlToSettings, STORAGE_KEY_YAML } from '@/lib/settings/yamlConfig'
 import { applySettingsToDOM } from '@/lib/settings/settingsApplier'
+import { usePanelStore } from './usePanelStore'
 
 interface SettingsStoreState {
   settings: FlowSettings
@@ -142,6 +143,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
     get().updateSetting('editor', 'explorerWidth', DEFAULT_SETTINGS.editor.explorerWidth)
     get().updateSetting('editor', 'propertiesWidth', DEFAULT_SETTINGS.editor.propertiesWidth)
     get().updateSetting('editor', 'bottomPanelHeight', DEFAULT_SETTINGS.editor.bottomPanelHeight)
+    usePanelStore.getState().resetLayout()
   },
 
   isModified: (category, key) => {
