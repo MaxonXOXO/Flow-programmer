@@ -49,7 +49,7 @@ export default function WorkspaceTabBar() {
       style={{
         height: 35,
         boxSizing: 'border-box',
-        background: '#12141a',
+        background: 'var(--color-bg-header)',
         borderBottom: '1px solid var(--color-border)',
         display: 'flex',
         alignItems: 'center',
@@ -78,7 +78,7 @@ export default function WorkspaceTabBar() {
                 boxSizing: 'border-box',
                 padding: '0 12px',
                 background: isActive ? 'var(--color-bg-base)' : 'transparent',
-                borderRight: '1px solid rgba(255, 255, 255, 0.06)',
+                borderRight: '1px solid var(--color-border)',
                 borderTop: isActive ? `2px solid ${tabColor}` : '2px solid transparent',
                 borderBottom: isActive ? '1px solid var(--color-bg-base)' : '1px solid transparent',
                 marginBottom: -1,
@@ -92,7 +92,7 @@ export default function WorkspaceTabBar() {
               }}
               onMouseEnter={(e) => {
                 if (!isActive) {
-                  e.currentTarget.style.background = 'rgba(255, 255, 255, 0.03)'
+                  e.currentTarget.style.background = 'var(--color-bg-hover)'
                   e.currentTarget.style.color = 'var(--color-text-normal)'
                 }
               }}
