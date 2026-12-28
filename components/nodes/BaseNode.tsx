@@ -3,7 +3,7 @@
 import { Handle, Position, NodeProps } from '@xyflow/react'
 import { useFlowStore } from '@/store/userFlowStore'
 import { 
-  PlayCircle, StopCircle, GitFork, RotateCw, Timer, 
+  PlayCircle, StopCircle, GitFork, RotateCw, Repeat, Timer, 
   Binary, Braces, Printer, Type, Activity, Zap, Link,
   Eye, Thermometer, Radio, Sun, Wrench, Tv, Monitor,
   Flame, Droplets, Waves, Wind, Cpu, Maximize2, Plus, Trash2,
@@ -33,7 +33,8 @@ const categoryStyles: Record<string, { headerBg: string, iconColor: string, text
   end:       { headerBg: 'rgba(255, 95, 158, 0.15)', iconColor: '#ff5f9e', textColor: '#ff5f9e' },
   return:    { headerBg: 'rgba(255, 95, 158, 0.15)', iconColor: '#ff5f9e', textColor: '#ff5f9e' },
   condition: { headerBg: 'rgba(255, 177, 61, 0.15)', iconColor: '#ffb13d', textColor: '#ffb13d' },
-  loop:      { headerBg: 'rgba(255, 95, 158, 0.15)', iconColor: '#ff5f9e', textColor: '#ff5f9e' },
+  loop:        { headerBg: 'rgba(255, 95, 158, 0.15)', iconColor: '#ff5f9e', textColor: '#ff5f9e' },
+  simple_loop: { headerBg: 'rgba(16, 185, 129, 0.16)', iconColor: '#10b981', textColor: '#10b981' },
   variable:  { headerBg: 'rgba(95, 163, 255, 0.15)', iconColor: '#5fa3ff', textColor: '#5fa3ff' },
   assignment:{ headerBg: 'rgba(95, 163, 255, 0.15)', iconColor: '#5fa3ff', textColor: '#5fa3ff' },
   function:  { headerBg: 'rgba(95, 163, 255, 0.15)', iconColor: '#5fa3ff', textColor: '#5fa3ff' },
@@ -211,6 +212,7 @@ function getNodeHeaderIcon(
     case 'return': return <StopCircle {...iconProps} />
     case 'condition': return <GitFork {...iconProps} />
     case 'loop': return <RotateCw {...iconProps} />
+    case 'simple_loop': return <Repeat {...iconProps} />
     case 'delay': return <Timer {...iconProps} />
     case 'variable': return <Binary {...iconProps} />
     case 'assignment': return <Binary {...iconProps} />
@@ -359,14 +361,24 @@ export default function BaseNode({ id, data, selected }: NodeProps) {
   // True if simulation runner is currently executing this specific node block
   const isActive = simState.running && simState.currentNodeId === id
 
+  const isSimpleLoopSubFlowStart =
+    isSubFlowStart && Boolean(parentFnNode && (parentFnNode.data as any)?.nodeType === 'simple_loop')
+  const isFunctionSubFlowStart = isSubFlowStart && !isSimpleLoopSubFlowStart
+
   let nodeLabel = nodeData.label
   if (type === 'function' && actualParams.name) {
     nodeLabel = `${actualParams.name}()`
+  } else if (type === 'simple_loop') {
+    nodeLabel = actualParams.name || nodeData.label || 'Simple Loop'
   } else if (type === 'function_call') {
     nodeLabel = params.functionName ? `Call: ${params.functionName}()` : 'Call Function'
   } else if (isSubFlowStart) {
-    const fnName = actualParams.name || 'myFn'
-    nodeLabel = `${fnName}() Start`
+    if (isSimpleLoopSubFlowStart) {
+      nodeLabel = `${actualParams.name || 'Simple Loop'} Start`
+    } else {
+      const fnName = actualParams.name || 'myFn'
+      nodeLabel = `${fnName}() Start`
+    }
   }
 
   return (
@@ -463,7 +475,7 @@ export default function BaseNode({ id, data, selected }: NodeProps) {
 
       {/* Node Parameters Body Drawer */}
       <div style={{ padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 6 }}>
-        {type === 'function' || isSubFlowStart ? (
+        {type === 'function' || isFunctionSubFlowStart ? (
           (() => {
             const rawInputs = actualParams.inputs || actualParams.parameters || []
             let inputsList: { name: string; type: string }[] = []
@@ -761,6 +773,44 @@ export default function BaseNode({ id, data, selected }: NodeProps) {
                     </div>
                   </div>
                 )}
+              </div>
+            )
+          })()
+        ) : type === 'simple_loop' ? (
+          (() => {
+            const loopForever = actualParams.loopForever === true || actualParams.loopForever === 'true'
+            const repeatCount = Math.max(1, parseInt(String(actualParams.repeatCount ?? '1'), 10) || 1)
+            const sf = subFlows[id]
+            const stepCount = sf
+              ? sf.nodes.filter((n: any) => {
+                  const nt = n.data?.nodeType
+                  return nt !== 'start' && nt !== 'end'
+                }).length
+              : 0
+            return (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                  <span
+                    style={{
+                      fontSize: 9,
+                      fontWeight: 700,
+                      fontFamily: 'var(--font-mono)',
+                      color: '#10b981',
+                      background: 'rgba(16, 185, 129, 0.14)',
+                      border: '1px solid rgba(16, 185, 129, 0.35)',
+                      padding: '1px 6px',
+                      borderRadius: 4,
+                    }}
+                  >
+                    {loopForever ? '∞ Forever' : `${repeatCount}× per trigger`}
+                  </span>
+                  <span style={{ fontSize: 9, color: 'var(--color-text-dim)', fontFamily: 'var(--font-mono)' }}>
+                    {stepCount} {stepCount === 1 ? 'step' : 'steps'}
+                  </span>
+                </div>
+                <div style={{ fontSize: 9, color: 'var(--color-text-dim)', fontStyle: 'italic' }}>
+                  Double-click to edit sequence
+                </div>
               </div>
             )
           })()
