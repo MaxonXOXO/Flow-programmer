@@ -33,17 +33,32 @@ const ACCENT_COLOR_MAP: Record<AccentColorOption, { main: string; bright: string
   },
 }
 
+let systemThemeMediaQuery: MediaQueryList | null = null
+let systemThemeListener: ((e: MediaQueryListEvent) => void) | null = null
+let latestSettingsRef: FlowSettings | null = null
+
 export function applySettingsToDOM(settings: FlowSettings) {
   if (typeof window === 'undefined' || typeof document === 'undefined') return
 
+  latestSettingsRef = settings
   const root = document.documentElement
   const body = document.body
   const app = settings.appearance
 
-  // 1. Theme
+  // 1. Theme (with dynamic OS subscription for 'system')
+  if (!systemThemeMediaQuery && typeof window.matchMedia === 'function') {
+    systemThemeMediaQuery = window.matchMedia('(prefers-color-scheme: dark)')
+    systemThemeListener = (e: MediaQueryListEvent) => {
+      if (latestSettingsRef?.appearance.theme === 'system') {
+        document.documentElement.setAttribute('data-theme', e.matches ? 'dark' : 'light')
+      }
+    }
+    systemThemeMediaQuery.addEventListener('change', systemThemeListener)
+  }
+
   let effectiveTheme = app.theme
   if (app.theme === 'system') {
-    effectiveTheme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+    effectiveTheme = (systemThemeMediaQuery?.matches ?? true) ? 'dark' : 'light'
   }
   root.setAttribute('data-theme', effectiveTheme)
 
@@ -75,5 +90,12 @@ export function applySettingsToDOM(settings: FlowSettings) {
   } else {
     root.classList.remove('reduce-motion')
     body.classList.remove('reduce-motion')
+  }
+
+  // 6. Canvas Smooth Node Entrance Animation
+  if (settings.canvas && !settings.canvas.smoothNodeAnimation) {
+    root.classList.add('no-node-animation')
+  } else {
+    root.classList.remove('no-node-animation')
   }
 }
