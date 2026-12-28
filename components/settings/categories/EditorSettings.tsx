@@ -97,9 +97,8 @@ export default function EditorSettings() {
         {/* Future disabled placeholders */}
         <SettingsCard
           title="Dockable Floating Panels"
-          description="Detach properties inspector and console into floating desktop windows."
-          badge="Coming Soon"
-          disabled
+          description="Panels can be floated, re-docked, or popped out to separate windows using their header controls."
+          badge="Active"
         />
         <SettingsCard
           title="Multi-Monitor Layout Sync"
