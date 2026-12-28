@@ -1,6 +1,7 @@
 'use client'
 
 import React from 'react'
+import { useSettingsStore } from '@/store/useSettingsStore'
 
 interface SettingsSectionProps {
   title: string
@@ -15,8 +16,13 @@ export default function SettingsSection({
   action,
   children,
 }: SettingsSectionProps) {
+  const searchQuery = useSettingsStore((s) => s.searchQuery)
+
   return (
-    <div style={{ marginBottom: 32 }}>
+    <div
+      className={searchQuery.trim() ? 'settings-section-searching' : undefined}
+      style={{ marginBottom: 32 }}
+    >
       {/* Section Header */}
       <div style={{
         display: 'flex',
@@ -24,7 +30,7 @@ export default function SettingsSection({
         justifyContent: 'space-between',
         marginBottom: 12,
         paddingBottom: 8,
-        borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
+        borderBottom: '1px solid var(--color-border)',
       }}>
         <div>
           <h3 style={{
