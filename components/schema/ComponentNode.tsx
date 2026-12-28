@@ -3,6 +3,8 @@
 import { useLayoutEffect, useEffect } from 'react'
 import { Handle, Position, NodeProps, useUpdateNodeInternals } from '@xyflow/react'
 import { useFlowStore } from '@/store/userFlowStore'
+import { useSimulationStore } from '@/store/useSimulationStore'
+import { useSettingsStore } from '@/store/useSettingsStore'
 import { isBoardSchemaNode } from '@/store/nodeIdentity'
 import { GripHorizontal } from 'lucide-react'
 import { ComponentDefinition } from '@/lib/registry/components/types'
@@ -23,8 +25,14 @@ const categoryStyles: Record<string, { border: string, bg: string, accent: strin
 
 export default function ComponentNode(props: NodeProps) {
   const { id, data, selected } = props
-  const { schemaNodes, updateSchemaNodeData } = useFlowStore()
+  const { schemaNodes, schemaEdges, updateSchemaNodeData } = useFlowStore()
+  const simStatus = useSimulationStore((s) => s.status)
+  const hardwareStates = useSimulationStore((s) => s.hardwareStates)
+  const pinStates = useSimulationStore((s) => s.pinStates)
+  const setHardwareMockValue = useSimulationStore((s) => s.setHardwareMockValue)
+  const liveGpioPreview = useSettingsStore((s) => s.settings.simulation.liveGpioPreview)
   const updateNodeInternals = useUpdateNodeInternals()
+  const isSimLive = liveGpioPreview && (simStatus === 'running' || simStatus === 'paused')
   
   // Accept ComponentDefinition from data.definition, fallback to legacy schema properties
   const definition = data.definition as ComponentDefinition | undefined
@@ -35,6 +43,48 @@ export default function ComponentNode(props: NodeProps) {
   const params = data.params as Record<string, string> | undefined
 
   const styles = categoryStyles[componentType] || categoryStyles.sensor
+
+  // Resolve live simulation hardware state & connected board pin state
+  const candidateKeys = [
+    typeof data.instanceName === 'string' ? data.instanceName : '',
+    typeof data.componentInstanceId === 'string' ? data.componentInstanceId : '',
+    id,
+  ].filter(Boolean)
+
+  let hwKey: string | undefined = candidateKeys.find((k) => Boolean(hardwareStates[k]))
+  if (!hwKey) {
+    hwKey = Object.keys(hardwareStates).find((k) => hardwareStates[k]?._instanceId === id)
+  }
+  const hwState = hwKey ? hardwareStates[hwKey] : undefined
+  const resolvedPkgId = String(
+    hwState?._packageId ||
+      (data.packageId as string) ||
+      (definition as any)?.id ||
+      (definition as any)?.metadata?.id ||
+      ''
+  ).toLowerCase()
+
+  const connectedPinState = schemaEdges
+    .filter((e) => e.source === id || e.target === id)
+    .map((e) => {
+      const otherHandle = (e.source === id ? e.targetHandle : e.sourceHandle) || ''
+      return pinStates[otherHandle] || pinStates[otherHandle.replace(/^D/i, '')]
+    })
+    .find(Boolean)
+
+  const isActuatorPkg = ['led', 'relay', 'buzzer'].includes(resolvedPkgId)
+  const isActuatorOn = isActuatorPkg && ((Number(hwState?.state) || 0) > 0 || (Number(connectedPinState?.value) || 0) > 0)
+
+  const digitalAliasMap: Record<string, string> = {
+    pir_motion: 'motion',
+    ir_obstacle: 'obstacle',
+    vibration_sensor: 'vibration',
+    flame_sensor: 'flame',
+    push_button: 'pressed',
+  }
+  const digitalAliasField = digitalAliasMap[resolvedPkgId]
+  const isDigitalSensor = Boolean(digitalAliasField)
+  const isAnalogSensor = ['ldr_light', 'soil_moisture', 'water_level', 'mq_gas'].includes(resolvedPkgId)
 
   // Dynamic orientation calculation: Pins always face the central MCU board
   const thisNode = schemaNodes.find(n => n.id === id)
@@ -66,13 +116,22 @@ export default function ComponentNode(props: NodeProps) {
   return (
     <div style={{
       background: 'var(--color-bg-panel)',
-      border: `1px solid ${selected ? 'var(--color-accent-blue)' : styles.border + '55'}`,
+      border: `1px solid ${
+        isSimLive && isActuatorOn
+          ? '#22c55e'
+          : selected
+            ? 'var(--color-accent-blue)'
+            : styles.border + '55'
+      }`,
       borderRadius: 6,
       minWidth: 155,
       fontFamily: 'var(--font-sans)',
-      boxShadow: selected 
-        ? '0 0 14px rgba(95, 163, 255, 0.3), 0 0 0 1px var(--color-accent-blue)' 
-        : '0 4px 16px rgba(0,0,0,0.5)',
+      boxShadow:
+        isSimLive && isActuatorOn
+          ? '0 0 18px rgba(34, 197, 94, 0.45), 0 0 0 1px rgba(34, 197, 94, 0.6)'
+          : selected
+            ? '0 0 14px rgba(95, 163, 255, 0.3), 0 0 0 1px var(--color-accent-blue)'
+            : '0 4px 16px rgba(0,0,0,0.5)',
     }}>
       
       {/* Header Bar */}
@@ -178,6 +237,199 @@ export default function ComponentNode(props: NodeProps) {
           </div>
         ))}
       </div>
+
+      {/* Live Simulation Strip */}
+      {isSimLive && (hwState || connectedPinState) && (
+        <div
+          className="nodrag nopan"
+          onMouseDown={(e) => e.stopPropagation()}
+          onDoubleClick={(e) => e.stopPropagation()}
+          style={{
+            padding: '6px 10px',
+            borderTop: '1px solid var(--color-border)',
+            background: 'var(--color-bg-elevated)',
+            borderRadius: '0 0 5px 5px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 4,
+            fontFamily: 'var(--font-mono)',
+            fontSize: 9.5,
+          }}
+        >
+          {isActuatorPkg && (
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <span style={{ display: 'flex', alignItems: 'center', gap: 5, color: 'var(--color-text-dim)' }}>
+                <span
+                  style={{
+                    width: 7,
+                    height: 7,
+                    borderRadius: '50%',
+                    background: isActuatorOn ? '#22c55e' : '#475569',
+                    boxShadow: isActuatorOn ? '0 0 8px #22c55e' : 'none',
+                  }}
+                />
+                SIM
+              </span>
+              <span style={{ fontWeight: 700, color: isActuatorOn ? '#4ade80' : 'var(--color-text-dim)' }}>
+                {connectedPinState?.kind === 'analog'
+                  ? `PWM ${connectedPinState.value}`
+                  : isActuatorOn
+                    ? 'ON'
+                    : 'OFF'}
+              </span>
+            </div>
+          )}
+
+          {resolvedPkgId === 'servo_motor' && hwState && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: 'var(--color-text-dim)' }}>ANGLE</span>
+                <span style={{ color: '#38bdf8', fontWeight: 700 }}>{Number(hwState.angle ?? 90)}°</span>
+              </div>
+              <div style={{ height: 4, borderRadius: 2, background: 'var(--color-bg-hover)', overflow: 'hidden' }}>
+                <div
+                  style={{
+                    width: `${Math.max(0, Math.min(100, (Number(hwState.angle ?? 90) / 180) * 100))}%`,
+                    height: '100%',
+                    background: '#38bdf8',
+                  }}
+                />
+              </div>
+            </div>
+          )}
+
+          {resolvedPkgId === 'lcd_16x2' && hwState && Array.isArray(hwState.lines) && (
+            <div
+              style={{
+                background: '#0f291e',
+                border: '1px solid #1f5c41',
+                borderRadius: 3,
+                padding: '3px 5px',
+                color: '#6ee7b7',
+                fontSize: 8.5,
+                lineHeight: 1.35,
+              }}
+            >
+              <div>{hwState.lines[0] || '\u00a0'}</div>
+              <div>{hwState.lines[1] || '\u00a0'}</div>
+            </div>
+          )}
+
+          {resolvedPkgId === 'oled_display' && hwState && (
+            <div
+              style={{
+                background: '#060910',
+                border: '1px solid #1e3a5f',
+                borderRadius: 3,
+                padding: '3px 5px',
+                color: '#7dd3fc',
+                fontSize: 8.5,
+                minHeight: 18,
+              }}
+            >
+              {String(hwState.text || '')}
+            </div>
+          )}
+
+          {resolvedPkgId === 'ultrasonic_hcsr04' && hwKey && hwState && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: 'var(--color-text-dim)' }}>DIST</span>
+                <span style={{ color: '#4ade80', fontWeight: 700 }}>{Number(hwState.distance ?? 50)} cm</span>
+              </div>
+              <input
+                type="range"
+                min={2}
+                max={400}
+                value={Number(hwState.distance ?? 50)}
+                onChange={(e) => setHardwareMockValue(hwKey!, 'distance', Number(e.target.value))}
+                style={{ width: '100%', accentColor: '#22c55e', height: 12 }}
+              />
+            </div>
+          )}
+
+          {resolvedPkgId === 'dht11' && hwState && (
+            <div style={{ display: 'flex', justifyContent: 'space-between', color: '#4ade80', fontWeight: 700 }}>
+              <span>{Number(hwState.temperature ?? 24)}°C</span>
+              <span style={{ color: '#38bdf8' }}>{Number(hwState.humidity ?? 45)}%</span>
+            </div>
+          )}
+
+          {isDigitalSensor && hwKey && hwState && (
+            <button
+              type="button"
+              onClick={() => {
+                const next = Number(hwState.val ?? 0) > 0 ? 0 : 1
+                setHardwareMockValue(hwKey!, 'val', next)
+                if (digitalAliasField) {
+                  setHardwareMockValue(hwKey!, digitalAliasField, next)
+                }
+              }}
+              style={{
+                width: '100%',
+                padding: '2px 6px',
+                borderRadius: 3,
+                border: `1px solid ${Number(hwState.val ?? 0) > 0 ? 'rgba(34,197,94,0.5)' : 'var(--color-border)'}`,
+                background: Number(hwState.val ?? 0) > 0 ? 'rgba(34,197,94,0.2)' : 'var(--color-bg-subtle)',
+                color: Number(hwState.val ?? 0) > 0 ? '#4ade80' : 'var(--color-text-dim)',
+                fontSize: 9,
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
+              {Number(hwState.val ?? 0) > 0 ? 'TRIGGERED (1)' : 'IDLE (0)'}
+            </button>
+          )}
+
+          {isAnalogSensor && hwKey && hwState && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: 'var(--color-text-dim)' }}>ANALOG</span>
+                <span style={{ color: '#38bdf8', fontWeight: 700 }}>{Number(hwState.val ?? 512)}</span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={1023}
+                value={Number(hwState.val ?? 512)}
+                onChange={(e) => setHardwareMockValue(hwKey!, 'val', Number(e.target.value))}
+                style={{ width: '100%', accentColor: '#3b82f6', height: 12 }}
+              />
+            </div>
+          )}
+
+          {!isActuatorPkg &&
+            !isDigitalSensor &&
+            !isAnalogSensor &&
+            resolvedPkgId !== 'servo_motor' &&
+            resolvedPkgId !== 'lcd_16x2' &&
+            resolvedPkgId !== 'oled_display' &&
+            resolvedPkgId !== 'ultrasonic_hcsr04' &&
+            resolvedPkgId !== 'dht11' &&
+            connectedPinState && (
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: 'var(--color-text-dim)' }}>{connectedPinState.pin}</span>
+                <span
+                  style={{
+                    fontWeight: 700,
+                    color:
+                      connectedPinState.kind === 'analog'
+                        ? '#38bdf8'
+                        : connectedPinState.value > 0
+                          ? '#4ade80'
+                          : 'var(--color-text-dim)',
+                  }}
+                >
+                  {connectedPinState.kind === 'analog'
+                    ? connectedPinState.value
+                    : connectedPinState.value > 0
+                      ? 'HIGH'
+                      : 'LOW'}
+                </span>
+              </div>
+            )}
+        </div>
+      )}
 
       {/* Parameters / Variant section */}
       {params && params.variant !== undefined && (
