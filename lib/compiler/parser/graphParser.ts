@@ -188,6 +188,7 @@ export class GraphToASTCompiler {
         }
       }
       if (!fnNode) return;
+      if ((fnNode.data as any)?.nodeType === 'simple_loop') return;
 
       const data = fnNode.data as any;
       const fnName = data?.params?.name || 'myFn';
@@ -223,6 +224,7 @@ export class GraphToASTCompiler {
         }
       }
       if (!fnNode) return;
+      if ((fnNode.data as any)?.nodeType === 'simple_loop') return;
 
       const data = fnNode.data as any;
       const fnName = data?.params?.name || 'myFn';
@@ -597,6 +599,90 @@ export class GraphToASTCompiler {
           ...(assignTo ? { assignTo } : {}),
           ...(varType ? { varType: String(varType) } : {})
         } as PeripheralOpNode);
+      } else if (type === 'simple_loop') {
+        const subFlow = this.subFlows[currentId];
+        if (subFlow && Array.isArray(subFlow.nodes) && subFlow.nodes.length > 0) {
+          const subCompiler = new GraphToASTCompiler(
+            subFlow.nodes,
+            subFlow.edges || [],
+            this.subFlows,
+            this.functionSignatures,
+            [...this.schemaNodes],
+            [...this.schemaEdges],
+            this.compilationContext
+          );
+          const subProgram = subCompiler.compile();
+          const subStatements = subProgram.body.filter(
+            (s): s is StatementNode => s.kind !== 'FunctionDeclaration'
+          );
+          const loopForever =
+            data?.params?.loopForever === true || data?.params?.loopForever === 'true';
+          const repeatCount = Math.max(
+            1,
+            parseInt(String(data?.params?.repeatCount ?? '1'), 10) || 1
+          );
+          if (subStatements.length > 0) {
+            if (loopForever) {
+              const iterVar = `_rep_${sanitizeIdentifier(currentId)}`;
+              body.push({
+                kind: 'ForLoop',
+                nodeId: currentId,
+                init: {
+                  kind: 'VariableDeclaration',
+                  nodeId: currentId,
+                  varType: 'int',
+                  name: iterVar,
+                  value: { kind: 'Literal', value: 0, valueType: 'int' },
+                },
+                condition: { kind: 'Literal', value: 1, valueType: 'int' },
+                update: {
+                  kind: 'Assignment',
+                  name: iterVar,
+                  value: { kind: 'Identifier', name: iterVar },
+                },
+                body: {
+                  kind: 'BlockStatement',
+                  body: subStatements,
+                },
+              } as ForLoopNode);
+            } else if (repeatCount === 1) {
+              body.push(...subStatements);
+            } else {
+              const iterVar = `_rep_${sanitizeIdentifier(currentId)}`;
+              body.push({
+                kind: 'ForLoop',
+                nodeId: currentId,
+                init: {
+                  kind: 'VariableDeclaration',
+                  nodeId: currentId,
+                  varType: 'int',
+                  name: iterVar,
+                  value: { kind: 'Literal', value: 0, valueType: 'int' },
+                },
+                condition: {
+                  kind: 'BinaryExpression',
+                  operator: '<',
+                  left: { kind: 'Identifier', name: iterVar },
+                  right: { kind: 'Literal', value: repeatCount, valueType: 'int' },
+                },
+                update: {
+                  kind: 'Assignment',
+                  name: iterVar,
+                  value: {
+                    kind: 'BinaryExpression',
+                    operator: '+',
+                    left: { kind: 'Identifier', name: iterVar },
+                    right: { kind: 'Literal', value: 1, valueType: 'int' },
+                  },
+                },
+                body: {
+                  kind: 'BlockStatement',
+                  body: subStatements,
+                },
+              } as ForLoopNode);
+            }
+          }
+        }
       } else if (type === 'component') {
         throw new Error(
           `Unexpanded component node encountered during AST compilation: "${currentId}" (instance: "${data?.instanceName || currentId}", package: "${data?.params?.packageId || data?.packageId || 'unknown'}"). Components must be expanded into canonical primitives before code generation.`
