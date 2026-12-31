@@ -15,6 +15,8 @@ import FlowCanvas from '@/components/editor/FlowCanvas'
 import SchemaCanvas from '@/components/schema/SchemaCanvas'
 import CodePanel, { InlineCodeEditor } from '@/components/editor/CodePanel'
 import SimulationPanel from '@/components/editor/SimulationPanel'
+import ReverseParsePanel from '@/components/editor/ReverseParsePanel'
+import ModifiersPanel from '@/components/editor/ModifiersPanel'
 import WorkspaceTabBar from '@/components/editor/WorkspaceTabBar'
 import Sidebar from '@/components/editor/Sidebar'
 import PropertiesPanel from '@/components/editor/PropertiesPanel'
@@ -49,6 +51,12 @@ function getSidebarTitle(activeSidebarPanel: string): string {
   switch (activeSidebarPanel) {
     case 'components':
       return 'Components'
+    case 'code':
+      return 'Code & Build'
+    case 'simulation':
+      return 'Simulation'
+    case 'reverse':
+      return 'Code → Flow'
     case 'blocks':
       return 'Blocks'
     default:
@@ -117,6 +125,22 @@ function SimulationPanelContent(_props: IDockviewPanelProps) {
   )
 }
 
+function ReverseParsePanelContent(_props: IDockviewPanelProps) {
+  return (
+    <div style={{ width: '100%', height: '100%', overflow: 'hidden' }}>
+      <ReverseParsePanel />
+    </div>
+  )
+}
+
+function ModifiersPanelContent(_props: IDockviewPanelProps) {
+  return (
+    <div style={{ width: '100%', height: '100%', overflow: 'hidden' }}>
+      <ModifiersPanel />
+    </div>
+  )
+}
+
 function RightHeaderActions(props: IDockviewHeaderActionsProps) {
   const [locationType, setLocationType] = useState(
     () => props.group.api.location.type
@@ -134,8 +158,10 @@ function RightHeaderActions(props: IDockviewHeaderActionsProps) {
   if (
     activePanelId !== 'sidebar' &&
     activePanelId !== 'properties' &&
+    activePanelId !== 'modifiers' &&
     activePanelId !== 'code' &&
-    activePanelId !== 'simulation'
+    activePanelId !== 'simulation' &&
+    activePanelId !== 'reverse'
   ) {
     return null
   }
@@ -230,8 +256,10 @@ const PANEL_COMPONENTS: Record<string, React.FunctionComponent<IDockviewPanelPro
   workspace: WorkspacePanelContent,
   sidebar: SidebarPanelContent,
   properties: PropertiesPanelContent,
+  modifiers: ModifiersPanelContent,
   code: CodePanelContent,
   simulation: SimulationPanelContent,
+  reverse: ReverseParsePanelContent,
 }
 
 export default function DockviewWorkspace() {
@@ -277,7 +305,7 @@ export default function DockviewWorkspace() {
 
       // Seed stored widths from restored docked side panels
       const wsGroupId = api.getPanel('workspace')?.group?.id
-      for (const id of ['sidebar', 'properties'] as PanelId[]) {
+      for (const id of ['sidebar', 'properties', 'modifiers'] as PanelId[]) {
         const panel = api.getPanel(id)
         if (
           panel?.group &&
@@ -307,6 +335,7 @@ export default function DockviewWorkspace() {
     const syncVisibility = () => {
       syncPanelVisibilityToStores('sidebar', Boolean(api.getPanel('sidebar')))
       syncPanelVisibilityToStores('properties', Boolean(api.getPanel('properties')))
+      syncPanelVisibilityToStores('modifiers', Boolean(api.getPanel('modifiers')))
     }
     syncVisibility()
 
@@ -321,7 +350,7 @@ export default function DockviewWorkspace() {
     }
 
     const d1 = api.onDidAddPanel((panel) => {
-      if (panel.id === 'sidebar' || panel.id === 'properties') {
+      if (panel.id === 'sidebar' || panel.id === 'properties' || panel.id === 'modifiers') {
         syncPanelVisibilityToStores(panel.id as PanelId, true)
         if (panel.id === 'sidebar') {
           panel.api.setTitle(getSidebarTitle(useFlowStore.getState().activeSidebarPanel))
@@ -332,7 +361,7 @@ export default function DockviewWorkspace() {
     })
 
     const d2 = api.onDidRemovePanel((panel) => {
-      if (panel.id === 'sidebar' || panel.id === 'properties') {
+      if (panel.id === 'sidebar' || panel.id === 'properties' || panel.id === 'modifiers') {
         syncPanelVisibilityToStores(panel.id as PanelId, false)
       } else if (panel.id === 'workspace') {
         const ws = api.addPanel({
@@ -393,12 +422,22 @@ export default function DockviewWorkspace() {
     }
   }, [dockApi])
 
-  // Keep sidebar tab title in sync with ActivityBar selection
+  // Keep sidebar tab title and comfortable width in sync with ActivityBar selection
   useEffect(() => {
     const title = getSidebarTitle(activeSidebarPanel)
     const panel = dockApi?.getPanel('sidebar')
     if (panel) {
       panel.api.setTitle(title)
+      if (panel.group && panel.group.api.location.type === 'grid') {
+        if (activeSidebarPanel === 'code') {
+          panel.group.api.setSize({ width: Math.max(460, panel.group.api.width) })
+        } else if (activeSidebarPanel === 'reverse' || activeSidebarPanel === 'simulation') {
+          panel.group.api.setSize({ width: Math.max(380, panel.group.api.width) })
+        } else {
+          const saved = usePanelStore.getState().panelWidths.sidebar
+          if (saved) panel.group.api.setSize({ width: saved })
+        }
+      }
     }
   }, [activeSidebarPanel, dockApi])
 
