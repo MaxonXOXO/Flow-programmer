@@ -133,6 +133,24 @@ export default function EditorPage() {
           </div>
         </div>
 
+        {/* Center Segment: Blender-style Shortcut Hints */}
+        <div
+          className="font-mono"
+          style={{
+            fontSize: 10,
+            color: 'var(--color-text-muted)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
+          }}
+        >
+          <span>V Select</span>
+          <span>K Knife</span>
+          <span>M Mute</span>
+          <span>Shift+A Add</span>
+          <span>F Frame</span>
+        </div>
+
         {/* Right Segment: Board Target, Document View, Simulation */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
           <div
