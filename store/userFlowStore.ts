@@ -260,14 +260,14 @@ interface FlowStore {
 
   // Layout states
   showSidebar: boolean
-  activeSidebarPanel: 'explorer' | 'components'
+  activeSidebarPanel: 'explorer' | 'components' | 'code' | 'simulation' | 'reverse'
   showGrid: boolean
   showMinimap: boolean
   showProperties: boolean
 
   toggleSidebar: () => void
-  setActiveSidebarPanel: (panel: 'explorer' | 'components') => void
-  toggleSidebarPanel: (panel: 'explorer' | 'components') => void
+  setActiveSidebarPanel: (panel: 'explorer' | 'components' | 'code' | 'simulation' | 'reverse') => void
+  toggleSidebarPanel: (panel: 'explorer' | 'components' | 'code' | 'simulation' | 'reverse') => void
   toggleGrid: () => void
   toggleMinimap: () => void
   toggleProperties: () => void
