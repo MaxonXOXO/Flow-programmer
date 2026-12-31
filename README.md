@@ -8,6 +8,7 @@
 
   <p>
     <img src="https://img.shields.io/badge/Open%20Source-IDE-0ea5e9?style=for-the-badge" alt="Open Source IDE" />
+    <img src="https://img.shields.io/github/actions/workflow/status/MaxonXOXO/Flow-programmer/ci.yml?branch=master&amp;label=CI&amp;style=for-the-badge" alt="CI Status" />
     <img src="https://img.shields.io/badge/License-MIT-10b981?style=for-the-badge" alt="MIT License" />
     <img src="https://img.shields.io/badge/Targets-6%20MCU%20Boards-6366f1?style=for-the-badge" alt="6 MCU Boards" />
     <img src="https://img.shields.io/badge/Packages-22%20Components-f59e0b?style=for-the-badge" alt="22 Component Packages" />

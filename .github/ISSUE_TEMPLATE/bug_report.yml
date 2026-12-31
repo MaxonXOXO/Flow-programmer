@@ -1,0 +1,44 @@
+name: Bug Report
+description: Report a bug in Flow IDE, the compiler pipeline, or the simulator.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for reporting a bug! Please share as much detail as you can so we can reproduce and fix it quickly.
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: A clear summary of the unexpected behavior.
+      placeholder: Describe what went wrong...
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open Flow IDE and create a project for ...
+        2. Add node / wire component ...
+        3. Click Compile / Simulate ...
+    validations:
+      required: true
+  - type: dropdown
+    id: board
+    attributes:
+      label: Target Board
+      options:
+        - Arduino Uno
+        - Arduino Mega 2560
+        - ESP32 DevKitC
+        - NodeMCU V2 (ESP8266)
+        - STM32 BluePill
+        - Raspberry Pi Pico (RP2040)
+        - N/A (UI / General)
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Compiler diagnostics / console logs
+      description: Paste any error output from the Code Panel or browser DevTools.
+      render: text

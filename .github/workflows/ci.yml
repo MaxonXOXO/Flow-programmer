@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+
+jobs:
+  verify:
+    name: Typecheck & Core Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: TypeScript type check
+        run: npx tsc --noEmit
+
+      - name: Run core compiler & runtime tests
+        run: |
+          npx --yes tsx scratch/test-compiler.ts
+          npx --yes tsx scratch/test-reverse-compiler.ts
+          npx --yes tsx scratch/test-target-aware-backends.ts
+          npx --yes tsx scratch/test-simulation-engine.ts
