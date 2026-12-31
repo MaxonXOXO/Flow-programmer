@@ -36,6 +36,8 @@ export default function AppearanceSettings() {
           value={app.theme}
           options={[
             { value: 'dark', label: 'Dark (Default)' },
+            { value: 'deep-black', label: 'Deep Black (OLED)' },
+            { value: 'midnight', label: 'Midnight Slate' },
             { value: 'light', label: 'Light' },
             { value: 'system', label: 'Follow System' },
           ]}
