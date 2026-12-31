@@ -15,6 +15,7 @@ import {
   Cpu,
   SlidersHorizontal,
   Braces,
+  Usb,
 } from 'lucide-react'
 import { useSimulationStore } from '@/store/useSimulationStore'
 import { useFlowStore } from '@/store/userFlowStore'
@@ -57,6 +58,81 @@ export default function SimulationPanel() {
   const [serialDraft, setSerialDraft] = useState('')
   const [newPinName, setNewPinName] = useState('')
   const [newPinKind, setNewPinKind] = useState<'digital' | 'analog'>('digital')
+  const [usbConnected, setUsbConnected] = useState(false)
+  const [usbLogs, setUsbLogs] = useState<Array<{ id: number; message: string }>>([])
+  const usbPortRef = useRef<any>(null)
+  const usbReaderRef = useRef<any>(null)
+  const usbLogIdRef = useRef(1)
+
+  const appendUsbLog = (message: string) => {
+    setUsbLogs((prev) => [...prev.slice(-199), { id: usbLogIdRef.current++, message }])
+  }
+
+  const disconnectUsbSerial = async () => {
+    try {
+      await usbReaderRef.current?.cancel()
+    } catch {}
+    usbReaderRef.current = null
+    try {
+      await usbPortRef.current?.close()
+    } catch {}
+    usbPortRef.current = null
+    setUsbConnected(false)
+  }
+
+  const toggleUsbSerial = async () => {
+    if (usbConnected) {
+      await disconnectUsbSerial()
+      appendUsbLog('[USB] Disconnected')
+      return
+    }
+    const nav = typeof navigator !== 'undefined' ? (navigator as any) : null
+    if (!nav?.serial) {
+      appendUsbLog('[USB] WebSerial requires Chrome or Edge over localhost or HTTPS.')
+      return
+    }
+    try {
+      const port = await nav.serial.requestPort()
+      await port.open({ baudRate: 9600 })
+      usbPortRef.current = port
+      setUsbConnected(true)
+      appendUsbLog('[USB] Connected at 9600 baud')
+
+      const decoder = new TextDecoderStream()
+      port.readable.pipeTo(decoder.writable).catch(() => {})
+      const reader = decoder.readable.getReader()
+      usbReaderRef.current = reader
+      let buffer = ''
+      ;(async () => {
+        try {
+          while (true) {
+            const { value, done } = await reader.read()
+            if (done) break
+            buffer += value || ''
+            const lines = buffer.split(/\r?\n/)
+            buffer = lines.pop() || ''
+            for (const line of lines) {
+              if (line.length > 0) appendUsbLog(`[USB] ${line}`)
+            }
+          }
+        } catch {
+          // Port closed or unplugged
+        } finally {
+          setUsbConnected(false)
+        }
+      })()
+    } catch (err: any) {
+      if (err?.name !== 'NotFoundError') {
+        appendUsbLog(`[USB] Connection failed: ${err?.message || String(err)}`)
+      }
+    }
+  }
+
+  useEffect(() => {
+    return () => {
+      disconnectUsbSerial()
+    }
+  }, [])
 
   const {
     status,
@@ -165,9 +241,21 @@ export default function SimulationPanel() {
     setNewPinName('')
   }
 
-  const handleSendSerial = () => {
+  const handleSendSerial = async () => {
     const trimmed = serialDraft.trim()
     if (!trimmed) return
+    if (usbConnected && usbPortRef.current?.writable) {
+      try {
+        const writer = usbPortRef.current.writable.getWriter()
+        await writer.write(new TextEncoder().encode(`${trimmed}\n`))
+        writer.releaseLock()
+        appendUsbLog(`[USB TX] ${trimmed}`)
+      } catch (err: any) {
+        appendUsbLog(`[USB] Write failed: ${err?.message || String(err)}`)
+      }
+      setSerialDraft('')
+      return
+    }
     sendSerialInput(trimmed)
     setSerialDraft('')
   }
@@ -211,19 +299,19 @@ export default function SimulationPanel() {
         {/* Run / Pause */}
         <button
           type="button"
-          onClick={isRunning ? pause : start}
-          title={isRunning ? 'Pause Simulation' : 'Run Simulation'}
-          aria-label={isRunning ? 'Pause Simulation' : 'Run Simulation'}
+          onClick={() => (isRunning ? pause() : start())}
+          title={isRunning ? 'Pause simulation' : 'Run simulation'}
+          aria-label={isRunning ? 'Pause simulation' : 'Run simulation'}
           style={{
-            background: isRunning ? '#d97706' : '#16a34a',
-            border: 'none',
-            color: '#ffffff',
-            fontSize: 11,
+            background: isRunning ? 'var(--color-warning-bg)' : 'var(--color-accent)',
+            border: isRunning ? '1px solid var(--color-warning-border)' : '1px solid var(--color-accent)',
+            color: isRunning ? 'var(--color-warning)' : '#ffffff',
+            fontSize: 11.5,
             fontWeight: 600,
             width: isCompact ? 26 : undefined,
-            height: isCompact ? 26 : 26,
+            height: 26,
             padding: isCompact ? 0 : '0 10px',
-            borderRadius: 4,
+            borderRadius: 5,
             cursor: 'pointer',
             display: 'flex',
             alignItems: 'center',
@@ -275,14 +363,14 @@ export default function SimulationPanel() {
           title="Stop & Reset Simulation"
           aria-label="Stop & Reset Simulation"
           style={{
-            background: 'rgba(239,68,68,0.1)',
-            border: '1px solid rgba(239,68,68,0.28)',
-            color: '#f87171',
-            fontSize: 11,
+            background: 'var(--color-danger-bg)',
+            border: '1px solid var(--color-danger-border)',
+            color: 'var(--color-danger)',
+            fontSize: 11.5,
             width: isCompact ? 26 : undefined,
             height: 26,
             padding: isCompact ? 0 : '0 8px',
-            borderRadius: 4,
+            borderRadius: 5,
             cursor: status === 'idle' && step === 0 && logs.length === 0 ? 'not-allowed' : 'pointer',
             opacity: status === 'idle' && step === 0 && logs.length === 0 ? 0.4 : 1,
             display: 'flex',
@@ -378,10 +466,10 @@ export default function SimulationPanel() {
               background: statusColor,
             }}
           />
-          <span style={{ color: 'var(--color-text-bright)', fontWeight: 700, textTransform: 'uppercase' }}>
-            {status}
+          <span style={{ color: 'var(--color-text-bright)', fontWeight: 600 }}>
+            {status.charAt(0).toUpperCase() + status.slice(1)}
           </span>
-          <span style={{ color: 'var(--color-text-dim)' }}>· #{step}</span>
+          <span style={{ color: 'var(--color-text-dim)' }}>#{step}</span>
         </div>
       </div>
 
@@ -389,8 +477,8 @@ export default function SimulationPanel() {
       {status === 'error' && (errorDiagnostics.length > 0 || runtimeError) && (
         <div
           style={{
-            background: 'rgba(239, 68, 68, 0.08)',
-            borderBottom: '1px solid rgba(239, 68, 68, 0.25)',
+            background: 'var(--color-danger-bg)',
+            borderBottom: '1px solid var(--color-danger-border)',
             padding: '8px 12px',
             display: 'flex',
             flexDirection: 'column',
@@ -401,7 +489,7 @@ export default function SimulationPanel() {
           }}
         >
           {runtimeError && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: '#f87171', fontFamily: 'var(--font-mono)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: 'var(--color-danger)', fontFamily: 'var(--font-mono)' }}>
               <AlertCircle className="w-3.5 h-3.5 shrink-0" />
               <span>{runtimeError}</span>
             </div>
@@ -417,12 +505,12 @@ export default function SimulationPanel() {
                   justifyContent: 'space-between',
                   gap: 8,
                   fontSize: 11,
-                  color: '#fca5a5',
+                  color: 'var(--color-danger)',
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-                  <AlertCircle className="w-3.5 h-3.5 shrink-0 text-[#ef4444]" />
-                  <span style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: '#f87171' }}>
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--color-danger)' }} />
+                  <span style={{ fontFamily: 'var(--font-mono)', fontSize: 10 }}>
                     [{diag.stage}:{diag.code}]
                   </span>
                   <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -433,17 +521,13 @@ export default function SimulationPanel() {
                   <button
                     type="button"
                     onClick={() => handleFocusNode(nodeId)}
+                    className="ui-topbar-btn"
                     style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 4,
-                      padding: '2px 7px',
-                      borderRadius: 4,
-                      border: '1px solid rgba(59,130,246,0.4)',
-                      background: 'rgba(59,130,246,0.14)',
-                      color: '#60a5fa',
+                      height: 22,
+                      padding: '0 7px',
+                      borderColor: 'var(--color-border)',
+                      color: 'var(--color-accent)',
                       fontSize: 10,
-                      cursor: 'pointer',
                       flexShrink: 0,
                     }}
                   >
@@ -578,12 +662,12 @@ export default function SimulationPanel() {
             </div>
 
             {sortedPins.length === 0 ? (
-              <div style={{ fontSize: 11, color: 'var(--color-text-dim)', padding: '16px 4px', textAlign: 'center', fontStyle: 'italic' }}>
+              <div style={{ fontSize: 11, color: 'var(--color-text-dim)', padding: '16px 4px' }}>
                 No active pins yet. Press Run or inject a pin above.
               </div>
             ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                {sortedPins.map((p) => {
+              <div style={{ display: 'flex', flexDirection: 'column', border: '1px solid var(--color-border)', borderRadius: 5, overflow: 'hidden' }}>
+                {sortedPins.map((p, idx) => {
                   const isInput = p.mode === 'INPUT' || p.mode === 'INPUT_PULLUP'
                   const isAnalog = p.kind === 'analog'
                   const maxVal = isInput ? 1023 : 255
@@ -597,34 +681,32 @@ export default function SimulationPanel() {
                         alignItems: 'center',
                         justifyContent: 'space-between',
                         gap: 10,
-                        padding: '7px 10px',
-                        borderRadius: 5,
+                        padding: '6px 10px',
                         background: 'var(--color-bg-subtle)',
-                        border: '1px solid var(--color-border)',
+                        borderTop: idx === 0 ? 'none' : '1px solid var(--color-border-subtle)',
                         fontFamily: 'var(--font-mono)',
                       }}
                     >
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 96 }}>
                         <span
                           style={{
-                            width: 8,
-                            height: 8,
+                            width: 6,
+                            height: 6,
                             borderRadius: '50%',
-                            background: p.value > 0 ? '#22c55e' : '#334155',
-                            boxShadow: p.value > 0 ? '0 0 8px rgba(34,197,94,0.65)' : 'none',
+                            background: p.value > 0 ? 'var(--color-power)' : 'var(--color-border)',
                             flexShrink: 0,
                           }}
                         />
-                        <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--color-text-bright)' }}>
+                        <span style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--color-text-bright)' }}>
                           {p.pin}
                         </span>
                         <span
                           style={{
-                            fontSize: 9,
+                            fontSize: 9.5,
                             padding: '1px 5px',
                             borderRadius: 3,
-                            background: isInput ? 'rgba(59,130,246,0.14)' : 'rgba(168,85,247,0.14)',
-                            color: isInput ? '#60a5fa' : '#c084fc',
+                            background: 'var(--color-bg-hover)',
+                            color: 'var(--color-text-dim)',
                           }}
                         >
                           {p.mode === 'INPUT_PULLUP' ? 'PULLUP' : p.mode}
@@ -640,9 +722,10 @@ export default function SimulationPanel() {
                               max={1023}
                               value={p.value}
                               onChange={(e) => setPinInput(p.pin, Number(e.target.value), 'analog')}
-                              style={{ flex: 1, accentColor: '#3b82f6' }}
+                              className="ui-range"
+                              style={{ flex: 1 }}
                             />
-                            <span style={{ fontSize: 11, color: '#60a5fa', minWidth: 34, textAlign: 'right' }}>
+                            <span className="tabular-nums" style={{ fontSize: 11, color: 'var(--color-text-bright)', minWidth: 34, textAlign: 'right' }}>
                               {p.value}
                             </span>
                           </div>
@@ -651,13 +734,13 @@ export default function SimulationPanel() {
                             type="button"
                             onClick={() => setPinInput(p.pin, p.value ? 0 : 1, 'digital')}
                             style={{
-                              padding: '3px 10px',
+                              padding: '2px 10px',
                               borderRadius: 4,
-                              border: `1px solid ${p.value ? 'rgba(34,197,94,0.5)' : 'var(--color-border)'}`,
-                              background: p.value ? 'rgba(34,197,94,0.2)' : 'rgba(255,255,255,0.04)',
-                              color: p.value ? '#4ade80' : 'var(--color-text-dim)',
+                              border: `1px solid ${p.value ? 'var(--color-accent)' : 'var(--color-border)'}`,
+                              background: p.value ? 'var(--color-accent-dim)' : 'transparent',
+                              color: p.value ? 'var(--color-accent)' : 'var(--color-text-dim)',
                               fontSize: 10.5,
-                              fontWeight: 700,
+                              fontWeight: 600,
                               cursor: 'pointer',
                             }}
                           >
@@ -666,19 +749,20 @@ export default function SimulationPanel() {
                         )
                       ) : isAnalog ? (
                         <div style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <div style={{ flex: 1, height: 6, borderRadius: 3, background: 'rgba(255,255,255,0.07)', overflow: 'hidden' }}>
-                            <div style={{ width: `${pct}%`, height: '100%', background: '#38bdf8' }} />
+                          <div style={{ flex: 1, height: 3, borderRadius: 999, background: 'var(--color-border)', overflow: 'hidden' }}>
+                            <div style={{ width: `${pct}%`, height: '100%', background: 'var(--color-accent)' }} />
                           </div>
-                          <span style={{ fontSize: 11, color: '#38bdf8', minWidth: 34, textAlign: 'right' }}>
+                          <span className="tabular-nums" style={{ fontSize: 11, color: 'var(--color-text-bright)', minWidth: 34, textAlign: 'right' }}>
                             {p.value}
                           </span>
                         </div>
                       ) : (
                         <span
+                          className="tabular-nums"
                           style={{
                             fontSize: 10.5,
-                            fontWeight: 700,
-                            color: p.value ? '#4ade80' : 'var(--color-text-dim)',
+                            fontWeight: 600,
+                            color: p.value ? 'var(--color-power)' : 'var(--color-text-dim)',
                           }}
                         >
                           {p.value ? 'HIGH (1)' : 'LOW (0)'}
@@ -694,7 +778,7 @@ export default function SimulationPanel() {
 
         {inspectorTab === 'peripherals' && (
           hardwareEntries.length === 0 ? (
-            <div style={{ fontSize: 11, color: 'var(--color-text-dim)', padding: '16px 4px', textAlign: 'center', fontStyle: 'italic' }}>
+            <div style={{ fontSize: 11, color: 'var(--color-text-dim)', padding: '16px 4px' }}>
               No peripherals loaded. Press Run to initialize components from your schema.
             </div>
           ) : (
@@ -708,124 +792,133 @@ export default function SimulationPanel() {
                   <div
                     key={key}
                     style={{
-                      padding: '8px 10px',
-                      borderRadius: 6,
+                      borderRadius: 5,
                       background: 'var(--color-bg-subtle)',
                       border: '1px solid var(--color-border)',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 7,
+                      overflow: 'hidden',
                     }}
                   >
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-                      <span style={{ fontSize: 11, fontWeight: 700, fontFamily: 'var(--font-mono)', color: 'var(--color-text-bright)' }}>
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 6,
+                        padding: '5px 10px',
+                        background: 'var(--color-bg-header)',
+                        borderBottom: '1px solid var(--color-border-subtle)',
+                      }}
+                    >
+                      <span style={{ fontSize: 11, fontWeight: 600, fontFamily: 'var(--font-mono)', color: 'var(--color-text-bright)' }}>
                         {key}
                       </span>
                       {pkgId && (
-                        <span style={{ fontSize: 9.5, fontFamily: 'var(--font-mono)', color: '#c084fc', background: 'rgba(168,85,247,0.14)', padding: '1px 6px', borderRadius: 3 }}>
+                        <span style={{ fontSize: 10, fontFamily: 'var(--font-mono)', color: 'var(--color-text-muted)' }}>
                           {pkgId}
                         </span>
                       )}
                     </div>
 
-                    {fields.map(([field, value]) => {
-                      const slider = SLIDER_SPECS[field]
-                      if (slider && typeof value === 'number') {
+                    <div style={{ padding: '7px 10px', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      {fields.map(([field, value]) => {
+                        const slider = SLIDER_SPECS[field]
+                        if (slider && typeof value === 'number') {
+                          return (
+                            <div key={field} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 11 }}>
+                              <span style={{ width: 92, color: 'var(--color-text-dim)', flexShrink: 0 }}>{slider.label}</span>
+                              <input
+                                type="range"
+                                min={slider.min}
+                                max={slider.max}
+                                step={slider.step}
+                                value={value}
+                                onChange={(e) => setHardwareMockValue(key, field, Number(e.target.value))}
+                                className="ui-range"
+                                style={{ flex: 1 }}
+                              />
+                              <span className="font-mono tabular-nums" style={{ width: 52, textAlign: 'right', color: 'var(--color-text-bright)' }}>
+                                {value}{slider.unit}
+                              </span>
+                            </div>
+                          )
+                        }
+
+                        if (TOGGLE_FIELDS.has(field)) {
+                          const active = Boolean(Number(value))
+                          return (
+                            <div key={field} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 11 }}>
+                              <span style={{ color: 'var(--color-text-dim)' }}>{field}</span>
+                              <button
+                                type="button"
+                                onClick={() => setHardwareMockValue(key, field, active ? 0 : 1)}
+                                style={{
+                                  padding: '2px 10px',
+                                  borderRadius: 4,
+                                  border: `1px solid ${active ? 'var(--color-accent)' : 'var(--color-border)'}`,
+                                  background: active ? 'var(--color-accent-dim)' : 'transparent',
+                                  color: active ? 'var(--color-accent)' : 'var(--color-text-dim)',
+                                  fontSize: 10,
+                                  fontWeight: 600,
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                {active ? 'Triggered' : 'Idle'}
+                              </button>
+                            </div>
+                          )
+                        }
+
+                        if (field === 'lines' && Array.isArray(value)) {
+                          return (
+                            <div
+                              key={field}
+                              className="font-mono"
+                              style={{
+                                background: 'var(--color-bg-console)',
+                                border: '1px solid var(--color-border)',
+                                borderRadius: 4,
+                                padding: '5px 8px',
+                                fontSize: 11,
+                                color: 'var(--color-power)',
+                                lineHeight: 1.4,
+                              }}
+                            >
+                              <div>{value[0] || '\u00a0'}</div>
+                              <div>{value[1] || '\u00a0'}</div>
+                            </div>
+                          )
+                        }
+
+                        if (field === 'text' && pkgId === 'oled_display') {
+                          return (
+                            <div
+                              key={field}
+                              className="font-mono"
+                              style={{
+                                background: 'var(--color-bg-console)',
+                                border: '1px solid var(--color-border)',
+                                borderRadius: 4,
+                                padding: '6px 8px',
+                                fontSize: 11,
+                                color: 'var(--color-analog)',
+                                minHeight: 28,
+                              }}
+                            >
+                              {String(value || '')}
+                            </div>
+                          )
+                        }
+
                         return (
-                          <div key={field} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 11 }}>
-                            <span style={{ width: 92, color: 'var(--color-text-dim)', flexShrink: 0 }}>{slider.label}</span>
-                            <input
-                              type="range"
-                              min={slider.min}
-                              max={slider.max}
-                              step={slider.step}
-                              value={value}
-                              onChange={(e) => setHardwareMockValue(key, field, Number(e.target.value))}
-                              style={{ flex: 1, accentColor: '#22c55e' }}
-                            />
-                            <span style={{ width: 52, textAlign: 'right', fontFamily: 'var(--font-mono)', color: '#4ade80' }}>
-                              {value}{slider.unit}
+                          <div key={field} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 11, fontFamily: 'var(--font-mono)' }}>
+                            <span style={{ color: 'var(--color-text-dim)' }}>{field}</span>
+                            <span className="tabular-nums" style={{ color: 'var(--color-text-bright)' }}>
+                              {field === 'angle' ? `${value}°` : String(value)}
                             </span>
                           </div>
                         )
-                      }
-
-                      if (TOGGLE_FIELDS.has(field)) {
-                        const active = Boolean(Number(value))
-                        return (
-                          <div key={field} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 11 }}>
-                            <span style={{ color: 'var(--color-text-dim)' }}>{field}</span>
-                            <button
-                              type="button"
-                              onClick={() => setHardwareMockValue(key, field, active ? 0 : 1)}
-                              style={{
-                                padding: '2px 10px',
-                                borderRadius: 4,
-                                border: `1px solid ${active ? 'rgba(34,197,94,0.5)' : 'var(--color-border)'}`,
-                                background: active ? 'rgba(34,197,94,0.2)' : 'rgba(255,255,255,0.04)',
-                                color: active ? '#4ade80' : 'var(--color-text-dim)',
-                                fontSize: 10,
-                                fontFamily: 'var(--font-mono)',
-                                fontWeight: 700,
-                                cursor: 'pointer',
-                              }}
-                            >
-                              {active ? 'ACTIVE (1)' : 'IDLE (0)'}
-                            </button>
-                          </div>
-                        )
-                      }
-
-                      if (field === 'lines' && Array.isArray(value)) {
-                        return (
-                          <div
-                            key={field}
-                            style={{
-                              background: '#0f291e',
-                              border: '1px solid #1f5c41',
-                              borderRadius: 4,
-                              padding: '5px 8px',
-                              fontFamily: 'var(--font-mono)',
-                              fontSize: 11,
-                              color: '#6ee7b7',
-                              lineHeight: 1.4,
-                            }}
-                          >
-                            <div>{value[0] || '\u00a0'}</div>
-                            <div>{value[1] || '\u00a0'}</div>
-                          </div>
-                        )
-                      }
-
-                      if (field === 'text' && pkgId === 'oled_display') {
-                        return (
-                          <div
-                            key={field}
-                            style={{
-                              background: '#060910',
-                              border: '1px solid #1e3a5f',
-                              borderRadius: 4,
-                              padding: '6px 8px',
-                              fontFamily: 'var(--font-mono)',
-                              fontSize: 11,
-                              color: '#7dd3fc',
-                              minHeight: 28,
-                            }}
-                          >
-                            {String(value || '')}
-                          </div>
-                        )
-                      }
-
-                      return (
-                        <div key={field} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 11, fontFamily: 'var(--font-mono)' }}>
-                          <span style={{ color: 'var(--color-text-dim)' }}>{field}</span>
-                          <span style={{ color: 'var(--color-text-bright)' }}>
-                            {field === 'angle' ? `${value}°` : String(value)}
-                          </span>
-                        </div>
-                      )
-                    })}
+                      })}
+                    </div>
                   </div>
                 )
               })}
@@ -843,26 +936,24 @@ export default function SimulationPanel() {
                   justifyContent: 'space-between',
                   padding: '6px 10px',
                   borderRadius: 5,
-                  background: 'rgba(59,130,246,0.1)',
-                  border: '1px solid rgba(59,130,246,0.28)',
+                  background: 'var(--color-bg-subtle)',
+                  border: '1px solid var(--color-border)',
                   fontSize: 11,
                 }}
               >
-                <span style={{ color: '#93c5fd', fontFamily: 'var(--font-mono)' }}>Active Node: {currentNodeId}</span>
+                <span style={{ color: 'var(--color-text-normal)', fontFamily: 'var(--font-mono)' }}>
+                  Active: <span style={{ color: 'var(--color-text-bright)' }}>{currentNodeId}</span>
+                </span>
                 <button
                   type="button"
                   onClick={() => handleFocusNode(currentNodeId)}
+                  className="ui-topbar-btn"
                   style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 4,
-                    padding: '2px 7px',
-                    borderRadius: 4,
-                    border: '1px solid rgba(59,130,246,0.4)',
-                    background: 'rgba(59,130,246,0.18)',
-                    color: '#60a5fa',
+                    height: 22,
+                    padding: '0 7px',
+                    borderColor: 'var(--color-border)',
+                    color: 'var(--color-accent)',
                     fontSize: 10,
-                    cursor: 'pointer',
                   }}
                 >
                   <Crosshair className="w-3 h-3" /> Focus
@@ -871,12 +962,12 @@ export default function SimulationPanel() {
             )}
 
             {variableEntries.length === 0 ? (
-              <div style={{ fontSize: 11, color: 'var(--color-text-dim)', padding: '16px 4px', textAlign: 'center', fontStyle: 'italic' }}>
+              <div style={{ fontSize: 11, color: 'var(--color-text-dim)', padding: '16px 4px' }}>
                 No variables in scope.
               </div>
             ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                {variableEntries.map(([name, val]) => (
+              <div style={{ border: '1px solid var(--color-border)', borderRadius: 5, overflow: 'hidden' }}>
+                {variableEntries.map(([name, val], idx) => (
                   <div
                     key={name}
                     style={{
@@ -884,15 +975,14 @@ export default function SimulationPanel() {
                       alignItems: 'center',
                       justifyContent: 'space-between',
                       padding: '6px 10px',
-                      borderRadius: 4,
                       background: 'var(--color-bg-subtle)',
-                      border: '1px solid var(--color-border)',
+                      borderTop: idx === 0 ? 'none' : '1px solid var(--color-border-subtle)',
                       fontSize: 11,
                       fontFamily: 'var(--font-mono)',
                     }}
                   >
-                    <span style={{ color: '#60a5fa' }}>{name}</span>
-                    <span style={{ color: '#4ade80', fontWeight: 600 }}>{String(val)}</span>
+                    <span style={{ color: 'var(--color-text-dim)' }}>{name}</span>
+                    <span className="tabular-nums" style={{ color: 'var(--color-text-bright)', fontWeight: 500 }}>{String(val)}</span>
                   </div>
                 ))}
               </div>
@@ -920,49 +1010,73 @@ export default function SimulationPanel() {
             padding: '0 8px',
             display: 'flex',
             alignItems: 'center',
-            gap: 6,
+            gap: 4,
             background: 'var(--color-bg-header)',
             borderBottom: '1px solid var(--color-border)',
-            fontSize: 10,
+            fontSize: 10.5,
             userSelect: 'none',
           }}
         >
-          <span style={{ fontWeight: 700, color: 'var(--color-text-bright)', marginRight: 4 }}>SERIAL & LOG</span>
+          <span style={{ fontWeight: 600, color: 'var(--color-text-bright)', marginRight: 6, fontFamily: 'var(--font-sans)' }}>
+            Console
+          </span>
           {(['all', 'serial', 'hardware'] as LogFilter[]).map((f) => (
             <button
               key={f}
               type="button"
               onClick={() => setLogFilter(f)}
               style={{
-                padding: '2px 6px',
-                borderRadius: 3,
+                padding: '2px 7px',
+                borderRadius: 4,
                 border: 'none',
-                background: logFilter === f ? 'rgba(59,130,246,0.2)' : 'transparent',
-                color: logFilter === f ? '#60a5fa' : 'var(--color-text-dim)',
-                fontSize: 9.5,
-                textTransform: 'uppercase',
+                background: logFilter === f ? 'var(--color-accent-dim)' : 'transparent',
+                color: logFilter === f ? 'var(--color-accent)' : 'var(--color-text-dim)',
+                fontSize: 10,
+                fontFamily: 'var(--font-sans)',
+                fontWeight: logFilter === f ? 600 : 400,
                 cursor: 'pointer',
               }}
             >
-              {f}
+              {f.charAt(0).toUpperCase() + f.slice(1)}
             </button>
           ))}
           <div style={{ flex: 1 }} />
-          <span style={{ color: 'var(--color-text-dim)' }}>Cycle {cycleCount}</span>
           <button
             type="button"
-            onClick={clearLogs}
+            onClick={toggleUsbSerial}
+            title={usbConnected ? 'Disconnect USB serial port' : 'Connect USB serial port (WebSerial, 9600 baud)'}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 4,
+              padding: '2px 7px',
+              borderRadius: 4,
+              border: `1px solid ${usbConnected ? 'var(--color-success-border)' : 'var(--color-border)'}`,
+              background: usbConnected ? 'var(--color-success-bg)' : 'transparent',
+              color: usbConnected ? 'var(--color-success)' : 'var(--color-text-dim)',
+              fontSize: 10,
+              fontFamily: 'var(--font-sans)',
+              fontWeight: 500,
+              cursor: 'pointer',
+              marginRight: 4,
+            }}
+          >
+            <Usb className="w-3 h-3" />
+            <span>{usbConnected ? 'USB on' : 'USB'}</span>
+          </button>
+          <span className="tabular-nums" style={{ color: 'var(--color-text-muted)', fontSize: 10 }}>
+            Cycle {cycleCount}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              clearLogs()
+              setUsbLogs([])
+            }}
             title="Clear logs"
             aria-label="Clear logs"
-            style={{
-              background: 'transparent',
-              border: 'none',
-              color: 'var(--color-text-dim)',
-              cursor: 'pointer',
-              padding: 2,
-              display: 'flex',
-              alignItems: 'center',
-            }}
+            className="ui-icon-btn"
+            style={{ padding: 3 }}
           >
             <Trash2 className="w-3 h-3" />
           </button>
@@ -970,29 +1084,37 @@ export default function SimulationPanel() {
 
         {/* Log Lines */}
         <div style={{ flex: 1, overflowY: 'auto', padding: '6px 10px', fontSize: 11, lineHeight: 1.45 }}>
-          {filteredLogs.length === 0 ? (
-            <div style={{ color: 'var(--color-text-dim)', fontStyle: 'italic' }}>
+          {filteredLogs.length === 0 && usbLogs.length === 0 ? (
+            <div style={{ color: 'var(--color-text-muted)' }}>
               No output yet.
             </div>
           ) : (
-            filteredLogs.map((entry) => {
-              const color =
-                entry.source === 'serial'
-                  ? '#4ade80'
-                  : entry.source === 'pin'
-                    ? '#60a5fa'
-                    : entry.source === 'peripheral'
-                      ? '#c084fc'
-                      : entry.source === 'error'
-                        ? '#f87171'
-                        : '#94a3b8'
-              return (
-                <div key={entry.id} style={{ display: 'flex', gap: 8, color }}>
-                  <span style={{ color: '#475569', minWidth: 32, flexShrink: 0 }}>#{entry.step}</span>
+            <>
+              {filteredLogs.map((entry) => {
+                const color =
+                  entry.source === 'serial'
+                    ? 'var(--color-power)'
+                    : entry.source === 'pin'
+                      ? 'var(--color-analog)'
+                      : entry.source === 'peripheral'
+                        ? 'var(--color-accent)'
+                        : entry.source === 'error'
+                          ? 'var(--color-danger)'
+                          : 'var(--color-text-normal)'
+                return (
+                  <div key={entry.id} style={{ display: 'flex', gap: 8, color }}>
+                    <span className="tabular-nums" style={{ color: 'var(--color-text-muted)', minWidth: 32, flexShrink: 0 }}>#{entry.step}</span>
+                    <span style={{ wordBreak: 'break-word' }}>{entry.message}</span>
+                  </div>
+                )
+              })}
+              {usbLogs.map((entry) => (
+                <div key={`usb-${entry.id}`} style={{ display: 'flex', gap: 8, color: 'var(--color-accent)' }}>
+                  <span style={{ color: 'var(--color-text-muted)', minWidth: 32, flexShrink: 0 }}>USB</span>
                   <span style={{ wordBreak: 'break-word' }}>{entry.message}</span>
                 </div>
-              )
-            })
+              ))}
+            </>
           )}
           <div ref={logEndRef} />
         </div>
