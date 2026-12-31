@@ -1,12 +1,30 @@
 'use client'
 
 import { useFlowStore } from '@/store/userFlowStore'
-import { Play, Code, LogOut, Cpu, Zap, Box, X } from 'lucide-react'
+import {
+  Play,
+  Pause,
+  Square,
+  Activity,
+  Code,
+  Cpu,
+  X,
+  MousePointer2,
+  Scissors,
+  EyeOff,
+  LayoutGrid,
+  ChevronDown,
+  ArrowRight,
+  ArrowDown,
+  SlidersHorizontal,
+} from 'lucide-react'
 import { useState, useEffect, useRef } from 'react'
 import { getBoard } from '@/lib/registry/boards'
 import { exportProjectFromState, serializeProject, importProject, extractStoreState } from '@/lib/project/projectManager'
+import { importFlowPkg } from '@/lib/packages/flowpkgIO'
 import { useSettingsStore } from '@/store/useSettingsStore'
 import { usePanelStore } from '@/store/usePanelStore'
+import { useSimulationStore } from '@/store/useSimulationStore'
 import ArduinoIcon from '@/components/Customkit/ArduinoIcon'
 
 export default function TopBar({
@@ -17,6 +35,7 @@ export default function TopBar({
   onSimulationOpen?: () => void
 }) {
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const flowPkgInputRef = useRef<HTMLInputElement>(null)
   const { 
     simState, 
     project, 
@@ -48,8 +67,26 @@ export default function TopBar({
   } = useFlowStore()
   const showGrid = useSettingsStore((s) => s.settings.canvas.showGrid)
   const showMinimap = useSettingsStore((s) => s.settings.editor.showMinimap)
+  const showModifiers = usePanelStore((s) => s.panels.modifiers.isVisible)
+  const simStatus = useSimulationStore((s) => s.status)
+  const simStep = useSimulationStore((s) => s.step)
+  const startSim = useSimulationStore((s) => s.start)
+  const pauseSim = useSimulationStore((s) => s.pause)
+  const resetSim = useSimulationStore((s) => s.reset)
   const [activeMenu, setActiveMenu] = useState<string | null>(null)
+  const [tidyMenuOpen, setTidyMenuOpen] = useState(false)
+  const [tidyDirection, setTidyDirection] = useState<'LR' | 'TB'>('LR')
   const [importError, setImportError] = useState<string | null>(null)
+  const [activeTool, setActiveTool] = useState<'select' | 'knife'>('select')
+
+  useEffect(() => {
+    const onToolChanged = (e: Event) => {
+      const tool = (e as CustomEvent<'select' | 'knife'>).detail
+      if (tool === 'select' || tool === 'knife') setActiveTool(tool)
+    }
+    window.addEventListener('flow:tool-changed', onToolChanged)
+    return () => window.removeEventListener('flow:tool-changed', onToolChanged)
+  }, [])
 
   // Keyboard shortcut listeners for Undo / Redo / Cut / Copy / Paste / Delete
   useEffect(() => {
@@ -154,11 +191,64 @@ export default function TopBar({
     e.target.value = ''
   }
 
+  const handleFlowPkgFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+
+    const reader = new FileReader()
+    reader.onload = (event) => {
+      const content = String(event.target?.result || '')
+      const res = importFlowPkg(content)
+      if (!res.success) {
+        setImportError(`Invalid .flowpkg: ${res.error}`)
+        return
+      }
+      setImportError(null)
+      const pkg = res.pkg
+      const newNodeId = `node-${Date.now()}`
+      const fnName = pkg.functionParams.name || pkg.name
+      const store = useFlowStore.getState()
+      const existingCount = store.flowNodes.length
+      store.addActiveFlowNode({
+        id: newNodeId,
+        type: 'baseNode',
+        position: { x: 240 + (existingCount % 4) * 36, y: 180 + (existingCount % 4) * 36 },
+        data: {
+          label: `${fnName}()`,
+          nodeType: 'function',
+          params: {
+            name: fnName,
+            returnType: pkg.functionParams.returnType,
+            parameters: pkg.functionParams.inputs,
+            inputs: pkg.functionParams.inputs,
+          },
+        },
+      })
+      useFlowStore.setState((s) => ({
+        subFlows: {
+          ...s.subFlows,
+          [newNodeId]: {
+            nodes: pkg.graph.nodes,
+            edges: pkg.graph.edges,
+          },
+        },
+      }))
+      store.openDocument({
+        id: `subflow_${newNodeId}`,
+        title: `ƒ ${fnName}`,
+        type: 'function',
+        targetId: newNodeId,
+      })
+    }
+    reader.readAsText(file)
+    e.target.value = ''
+  }
+
   const menus = {
-    File: ['New Project', 'Open...', 'Save Project', 'Export Arduino C++', 'Preferences'],
+    File: ['New Project', 'Open...', 'Save Project', 'Import .flowpkg...', 'Export Arduino C++', 'Preferences'],
     Edit: ['Undo', 'Redo', 'Cut', 'Copy', 'Paste', 'Delete Node'],
     Board: ['Change Platform...', 'Pin Configuration', 'Flash Firmware'],
-    View: ['Toggle Sidebar', 'Toggle Grid', 'Toggle Minimap', 'Toggle Properties', 'Code & Build', 'Simulation Panel', 'Reset Layout', 'Reset Zoom'],
+    View: ['Toggle Sidebar', 'Toggle Grid', 'Toggle Minimap', 'Toggle Properties', 'Toggle Modifiers', 'Code & Build', 'Simulation Panel', 'Reverse Parse (Code → Flow)', 'Reset Layout', 'Reset Zoom'],
     Help: ['Getting Started', 'Keyboard Shortcuts', 'API Reference', 'About Flow IDE']
   }
 
@@ -175,6 +265,8 @@ export default function TopBar({
       handleSaveProject()
     } else if (action === 'Open...') {
       fileInputRef.current?.click()
+    } else if (action === 'Import .flowpkg...') {
+      flowPkgInputRef.current?.click()
     } else if (action === 'Toggle Sidebar') {
       toggleSidebar()
     } else if (action === 'Toggle Grid') {
@@ -183,6 +275,8 @@ export default function TopBar({
       useSettingsStore.getState().updateSetting('editor', 'showMinimap', !showMinimap)
     } else if (action === 'Toggle Properties') {
       toggleProperties()
+    } else if (action === 'Toggle Modifiers') {
+      usePanelStore.getState().togglePanel('modifiers')
     } else if (action === 'Code & Build') {
       usePanelStore.getState().openCodePanel()
     } else if (action === 'Simulation Panel') {
@@ -191,6 +285,8 @@ export default function TopBar({
       } else {
         usePanelStore.getState().openSimulationPanel()
       }
+    } else if (action === 'Reverse Parse (Code → Flow)') {
+      useFlowStore.getState().setActiveSidebarPanel('reverse')
     } else if (action === 'Reset Layout') {
       usePanelStore.getState().resetLayout()
     } else if (action === 'Undo') {
@@ -212,6 +308,7 @@ export default function TopBar({
 
   return (
     <div style={{
+      position: 'relative',
       height: 40,
       background: 'var(--color-bg-header)',
       borderBottom: '1px solid var(--color-border)',
@@ -229,6 +326,13 @@ export default function TopBar({
         style={{ display: 'none' }}
         accept=".flow,.json"
         onChange={handleFileChange}
+      />
+      <input
+        type="file"
+        ref={flowPkgInputRef}
+        style={{ display: 'none' }}
+        accept=".flowpkg,.flowpkg.json,.json"
+        onChange={handleFlowPkgFileChange}
       />
       {/* Brand App Icon & Logo */}
       <button
@@ -310,7 +414,8 @@ export default function TopBar({
                       (menuName === 'View' && item === 'Toggle Sidebar' && showSidebar) ||
                       (menuName === 'View' && item === 'Toggle Grid' && showGrid) ||
                       (menuName === 'View' && item === 'Toggle Minimap' && showMinimap) ||
-                      (menuName === 'View' && item === 'Toggle Properties' && showProperties)
+                      (menuName === 'View' && item === 'Toggle Properties' && showProperties) ||
+                      (menuName === 'View' && item === 'Toggle Modifiers' && showModifiers)
 
                     return (
                       <button
@@ -333,6 +438,198 @@ export default function TopBar({
             )}
           </div>
         ))}
+      </div>
+
+      {/* Photoshop-style Canvas Toolbar */}
+      <div
+        role="toolbar"
+        aria-label="Canvas tools"
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          background: 'var(--color-bg-subtle)',
+          border: '1px solid var(--color-border)',
+          borderRadius: 5,
+          overflow: 'visible',
+          marginRight: 4,
+          flexShrink: 0,
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => {
+            setActiveTool('select')
+            window.dispatchEvent(new CustomEvent('flow:set-tool', { detail: 'select' }))
+          }}
+          title="Select tool (V)"
+          aria-label="Select tool"
+          aria-pressed={activeTool === 'select'}
+          className="ui-icon-btn"
+          style={{
+            width: 26,
+            height: 24,
+            borderRadius: 0,
+            background: activeTool === 'select' ? 'var(--color-accent-dim)' : 'transparent',
+            color: activeTool === 'select' ? 'var(--color-accent)' : 'var(--color-text-dim)',
+            borderTopLeftRadius: 4,
+            borderBottomLeftRadius: 4,
+          }}
+        >
+          <MousePointer2 className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setActiveTool('knife')
+            window.dispatchEvent(new CustomEvent('flow:set-tool', { detail: 'knife' }))
+          }}
+          title="Knife wire cutter (K)"
+          aria-label="Knife wire cutter"
+          aria-pressed={activeTool === 'knife'}
+          className="ui-icon-btn"
+          style={{
+            width: 26,
+            height: 24,
+            borderRadius: 0,
+            background: activeTool === 'knife' ? 'var(--color-danger-bg)' : 'transparent',
+            color: activeTool === 'knife' ? 'var(--color-danger)' : 'var(--color-text-dim)',
+          }}
+        >
+          <Scissors className="w-3.5 h-3.5" />
+        </button>
+        <div style={{ width: 1, height: 14, background: 'var(--color-border)' }} />
+        <button
+          type="button"
+          onClick={() => window.dispatchEvent(new CustomEvent('flow:toggle-mute'))}
+          title="Mute / bypass selected node (M)"
+          aria-label="Mute selected node"
+          className="ui-icon-btn"
+          style={{ width: 26, height: 24, borderRadius: 0 }}
+        >
+          <EyeOff className="w-3.5 h-3.5" />
+        </button>
+        <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new CustomEvent('flow:auto-tidy', { detail: tidyDirection }))}
+            title={`Auto-tidy ${tidyDirection === 'LR' ? 'Left → Right' : 'Top → Bottom'} (Ctrl+Shift+L)`}
+            aria-label={`Auto-tidy ${tidyDirection === 'LR' ? 'left to right' : 'top to bottom'}`}
+            className="ui-icon-btn"
+            style={{ width: 26, height: 24, borderRadius: 0 }}
+          >
+            <LayoutGrid className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setTidyMenuOpen((v) => !v)}
+            title="Auto-tidy direction"
+            aria-label="Auto-tidy direction"
+            className="ui-icon-btn"
+            style={{ width: 14, height: 24, borderRadius: 0, padding: 0 }}
+          >
+            <ChevronDown className="w-3 h-3" />
+          </button>
+          {tidyMenuOpen && (
+            <>
+              <div
+                style={{ position: 'fixed', inset: 0, zIndex: 199 }}
+                onClick={() => setTidyMenuOpen(false)}
+              />
+              <div
+                style={{
+                  position: 'absolute',
+                  top: '100%',
+                  left: 0,
+                  marginTop: 4,
+                  background: 'var(--color-bg-panel)',
+                  border: '1px solid var(--color-border)',
+                  borderRadius: 6,
+                  padding: 4,
+                  minWidth: 185,
+                  zIndex: 200,
+                  boxShadow: '0 8px 24px var(--color-shadow)',
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTidyDirection('LR')
+                    setTidyMenuOpen(false)
+                    window.dispatchEvent(new CustomEvent('flow:auto-tidy', { detail: 'LR' }))
+                  }}
+                  className="ui-hover-surface"
+                  style={{
+                    width: '100%',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                    padding: '5px 8px',
+                    borderRadius: 4,
+                    border: 'none',
+                    background: tidyDirection === 'LR' ? 'var(--color-accent-dim)' : 'transparent',
+                    color: tidyDirection === 'LR' ? 'var(--color-accent)' : 'var(--color-text-normal)',
+                    fontSize: 11.5,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <ArrowRight className="w-3.5 h-3.5" /> Left → Right
+                  </span>
+                  <span className="font-mono" style={{ fontSize: 10, color: 'var(--color-text-muted)' }}>Ctrl+Shift+L</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTidyDirection('TB')
+                    setTidyMenuOpen(false)
+                    window.dispatchEvent(new CustomEvent('flow:auto-tidy', { detail: 'TB' }))
+                  }}
+                  className="ui-hover-surface"
+                  style={{
+                    width: '100%',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                    padding: '5px 8px',
+                    borderRadius: 4,
+                    border: 'none',
+                    background: tidyDirection === 'TB' ? 'var(--color-accent-dim)' : 'transparent',
+                    color: tidyDirection === 'TB' ? 'var(--color-accent)' : 'var(--color-text-normal)',
+                    fontSize: 11.5,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <ArrowDown className="w-3.5 h-3.5" /> Top → Bottom
+                  </span>
+                  <span className="font-mono" style={{ fontSize: 10, color: 'var(--color-text-muted)' }}>Alt+Shift+L</span>
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+        <div style={{ width: 1, height: 14, background: 'var(--color-border)' }} />
+        <button
+          type="button"
+          onClick={() => usePanelStore.getState().togglePanel('modifiers')}
+          title="Toggle Modifiers panel (View → Toggle Modifiers)"
+          aria-label="Toggle Modifiers panel"
+          aria-pressed={showModifiers}
+          className="ui-icon-btn"
+          style={{
+            width: 26,
+            height: 24,
+            borderRadius: 0,
+            background: showModifiers ? 'var(--color-accent-dim)' : 'transparent',
+            color: showModifiers ? 'var(--color-accent)' : 'var(--color-text-dim)',
+            borderTopRightRadius: 4,
+            borderBottomRightRadius: 4,
+          }}
+        >
+          <SlidersHorizontal className="w-3.5 h-3.5" />
+        </button>
       </div>
 
       {/* Inline import error banner */}
@@ -405,38 +702,116 @@ export default function TopBar({
         )
       })()}
 
-      {/* Center Spacer */}
-      <div style={{ flex: 1 }} />
-
-      {/* Right Side Info & Workspace Actions */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-        {project && (() => {
-          const activeBoardId = project.hardware?.boardId || project.platform || ''
-          const boardLabel = (activeBoardId && getBoard(activeBoardId)?.name) || activeBoardId || 'Unconfigured'
-          return (
-            <div style={{
+      {/* Center Project & Board Pill */}
+      {project && (() => {
+        const activeBoardId = project.hardware?.boardId || project.platform || ''
+        const boardLabel = (activeBoardId && getBoard(activeBoardId)?.name) || activeBoardId || 'Unconfigured'
+        return (
+          <div
+            style={{
+              position: 'absolute',
+              left: '50%',
+              transform: 'translateX(-50%)',
               display: 'flex',
               alignItems: 'center',
               gap: 6,
-              background: 'var(--color-bg-subtle)',
-              borderRadius: 5,
-              padding: '4px 10px',
+              padding: '3px 8px',
               fontSize: 11.5,
               color: 'var(--color-text-normal)',
-            }}>
-              {activeBoardId.toLowerCase().includes('arduino') ? (
-                <ArduinoIcon size={14} color="var(--color-power)" />
-              ) : (
-                <Cpu className="w-3.5 h-3.5" style={{ color: 'var(--color-accent)' }} />
-              )}
-              <span style={{ fontWeight: 600, color: 'var(--color-text-bright)' }}>{project.name}</span>
-              <span style={{ color: 'var(--color-border)' }}>|</span>
-              <span style={{ fontSize: 11, color: 'var(--color-text-dim)' }}>
-                {boardLabel}
-              </span>
-            </div>
-          )
-        })()}
+              pointerEvents: 'auto',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {activeBoardId.toLowerCase().includes('arduino') ? (
+              <ArduinoIcon size={14} color="var(--color-power)" />
+            ) : (
+              <Cpu className="w-3.5 h-3.5" style={{ color: 'var(--color-accent)' }} />
+            )}
+            <span style={{ fontWeight: 600, color: 'var(--color-text-bright)' }}>{project.name}</span>
+            <span style={{ color: 'var(--color-border)' }}>|</span>
+            <span style={{ fontSize: 11, color: 'var(--color-text-dim)' }}>
+              {boardLabel}
+            </span>
+          </div>
+        )
+      })()}
+
+      {/* Center Spacer */}
+      <div style={{ flex: 1 }} />
+
+      {/* Right Side Workspace Actions */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+
+        {/* Segmented Simulation Transport Controls */}
+        <div
+          role="group"
+          aria-label="Simulation controls"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            background: 'var(--color-bg-subtle)',
+            border: '1px solid var(--color-border)',
+            borderRadius: 5,
+            overflow: 'hidden',
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => startSim({ suppressAutoOpen: true })}
+            disabled={simStatus === 'running'}
+            title="Run simulation"
+            aria-label="Run simulation"
+            className="ui-icon-btn"
+            style={{
+              width: 26,
+              height: 24,
+              borderRadius: 0,
+              color: simStatus === 'running' ? 'var(--color-text-muted)' : 'var(--color-success)',
+              cursor: simStatus === 'running' ? 'not-allowed' : 'pointer',
+              opacity: simStatus === 'running' ? 0.45 : 1,
+            }}
+          >
+            <Play className="w-3.5 h-3.5 fill-current" />
+          </button>
+          <div style={{ width: 1, height: 14, background: 'var(--color-border)' }} />
+          <button
+            type="button"
+            onClick={pauseSim}
+            disabled={simStatus !== 'running'}
+            title="Pause simulation"
+            aria-label="Pause simulation"
+            className="ui-icon-btn"
+            style={{
+              width: 26,
+              height: 24,
+              borderRadius: 0,
+              color: simStatus === 'running' ? 'var(--color-warning)' : 'var(--color-text-muted)',
+              cursor: simStatus !== 'running' ? 'not-allowed' : 'pointer',
+              opacity: simStatus !== 'running' ? 0.45 : 1,
+            }}
+          >
+            <Pause className="w-3.5 h-3.5" />
+          </button>
+          <div style={{ width: 1, height: 14, background: 'var(--color-border)' }} />
+          <button
+            type="button"
+            onClick={resetSim}
+            disabled={simStatus === 'idle' && simStep === 0}
+            title="Stop and reset simulation"
+            aria-label="Stop and reset simulation"
+            className="ui-icon-btn"
+            style={{
+              width: 26,
+              height: 24,
+              borderRadius: 0,
+              color: simStatus === 'idle' && simStep === 0 ? 'var(--color-text-muted)' : 'var(--color-danger)',
+              cursor: simStatus === 'idle' && simStep === 0 ? 'not-allowed' : 'pointer',
+              opacity: simStatus === 'idle' && simStep === 0 ? 0.45 : 1,
+            }}
+          >
+            <Square className="w-3 h-3 fill-current" />
+          </button>
+        </div>
 
         <button
           type="button"
@@ -449,7 +824,7 @@ export default function TopBar({
             }
           }}
         >
-          <Play className="w-3.5 h-3.5" style={{ color: 'var(--color-success)' }} />
+          <Activity className="w-3.5 h-3.5" style={{ color: simStatus === 'running' ? 'var(--color-success)' : 'var(--color-accent)' }} />
           Simulation
           {simState.running && (
             <span
@@ -469,14 +844,6 @@ export default function TopBar({
           onClick={onCodeOpen}
         >
           <Code className="w-3.5 h-3.5" style={{ color: 'var(--color-warning)' }} /> Code
-        </button>
-
-        <button
-          type="button"
-          className="ui-topbar-exit"
-          onClick={() => { localStorage.removeItem('fp_project'); window.location.href = '/' }}
-        >
-          <LogOut className="w-3.5 h-3.5" /> Exit
         </button>
       </div>
     </div>
