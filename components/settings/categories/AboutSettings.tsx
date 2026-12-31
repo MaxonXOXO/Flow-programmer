@@ -1,96 +1,109 @@
 'use client'
 
-import React from 'react'
+import React, { useState } from 'react'
 import SettingsSection from '../controls/SettingsSection'
 import SettingsCard from '../controls/SettingsCard'
 import SettingsButton from '../controls/SettingsButton'
 import { BookOpen, ShieldCheck, RefreshCw } from 'lucide-react'
 
 export default function AboutSettings() {
+  const [statusMessage, setStatusMessage] = useState<string | null>(null)
+
   return (
     <div>
-      <SettingsSection
-        title="About Flow-IDE"
-        description="Software architecture, version specification, and legal information."
+      <div
+        style={{
+          background: 'var(--color-bg-elevated)',
+          border: '1px solid var(--color-border)',
+          borderRadius: 8,
+          padding: '18px 20px',
+          marginBottom: 20,
+          display: 'flex',
+          alignItems: 'center',
+          gap: 14,
+        }}
       >
-        {/* Hero Banner with Splash.png Background */}
-        <div
-          style={{
-            position: 'relative',
-            height: 180,
-            borderRadius: 12,
-            backgroundImage: `linear-gradient(135deg, rgba(9, 10, 15, 0.72) 0%, rgba(13, 16, 23, 0.85) 100%), url('/Splash.png')`,
-            backgroundPosition: 'center',
-            backgroundSize: 'cover',
-            backgroundRepeat: 'no-repeat',
-            border: '1px solid rgba(255, 255, 255, 0.12)',
-            padding: '28px 32px',
-            display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'flex-end',
-            marginBottom: 20,
-            overflow: 'hidden',
-            boxShadow: '0 16px 40px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.1)',
-          }}
-        >
-          <div style={{ position: 'relative', zIndex: 2 }}>
-            <h2
-              style={{
-                fontSize: 32,
-                fontWeight: 850,
-                color: '#ffffff',
-                margin: 0,
-                letterSpacing: '1px',
-                lineHeight: 1.1,
-              }}
-            >
-              FLOW-IDE
-            </h2>
-            <div
-              style={{
-                marginTop: 8,
-                fontSize: 12,
-                color: 'rgba(255, 255, 255, 0.65)',
-                fontFamily: 'var(--font-mono)',
-                fontWeight: 500,
-                letterSpacing: '0.5px',
-              }}
-            >
-              Build 2026.08.06
-            </div>
+        <img
+          src="/flowide.png"
+          alt="Flow IDE"
+          style={{ width: 32, height: 32, objectFit: 'contain', flexShrink: 0 }}
+        />
+        <div>
+          <h2
+            style={{
+              fontSize: 16,
+              fontWeight: 700,
+              color: 'var(--color-text-bright)',
+              margin: 0,
+              letterSpacing: '-0.015em',
+            }}
+          >
+            Flow IDE
+          </h2>
+          <div
+            className="font-mono tabular-nums"
+            style={{
+              marginTop: 2,
+              fontSize: 11,
+              color: 'var(--color-text-dim)',
+            }}
+          >
+            Build 2026.08.06
           </div>
         </div>
+      </div>
 
+      <SettingsSection
+        title="Software and license"
+        description="Version details, license terms, and documentation."
+      >
         <SettingsCard
-          title="License & Intellectual Property"
-          description="Open-Source MIT License · Free for commercial, personal, and educational deployment."
-          icon={<ShieldCheck className="w-4 h-4 text-[#2fd18b]" />}
+          title="License"
+          description="MIT License. Free for personal, educational, and commercial use."
+          icon={<ShieldCheck className="w-4 h-4" />}
         />
 
         <SettingsCard
-          title="Copyright & Credits"
-          description="© 2026 Flow-IDE Core Team. Built with Next.js, React Flow, and Universal AST Compiler."
-          icon={<ShieldCheck className="w-4 h-4 text-[#5fa3ff]" />}
+          title="Credits"
+          description="© 2026 Flow IDE Team. Built with Next.js, React Flow, and Dockview."
+          icon={<ShieldCheck className="w-4 h-4" />}
         />
 
         <SettingsButton
-          title="Check for Software Updates"
-          description="Verify latest IDE build and hardware board definition packages."
-          icon={<RefreshCw className="w-4 h-4 text-[#a855f7]" />}
-          buttonText="Check for Updates"
+          title="Updates"
+          description="Check for newer IDE builds and board definitions."
+          icon={<RefreshCw className="w-4 h-4" />}
+          buttonText="Check for updates"
           variant="primary"
-          onClick={() => alert('Flow-IDE is up to date! (Build 2026.08.06)')}
+          onClick={() => setStatusMessage('Flow IDE is up to date (Build 2026.08.06).')}
         />
 
         <SettingsButton
-          title="Documentation & Tutorials"
-          description="Read full compiler specifications, AST guides, and component wiring documentation."
-          icon={<BookOpen className="w-4 h-4 text-[#ffb13d]" />}
-          buttonText="Open Documentation"
+          title="Documentation"
+          description="Compiler guides, node references, and wiring docs."
+          icon={<BookOpen className="w-4 h-4" />}
+          buttonText="Open docs"
           variant="secondary"
-          onClick={() => alert('Documentation coming soon.')}
+          onClick={() => setStatusMessage('Inline documentation is not bundled in this build.')}
         />
       </SettingsSection>
+
+      {statusMessage && (
+        <div
+          role="status"
+          style={{
+            marginTop: -12,
+            padding: '8px 12px',
+            borderRadius: 6,
+            border: '1px solid var(--color-border)',
+            background: 'var(--color-bg-elevated)',
+            fontSize: 11.5,
+            color: 'var(--color-text-normal)',
+          }}
+        >
+          {statusMessage}
+        </div>
+      )}
     </div>
   )
 }

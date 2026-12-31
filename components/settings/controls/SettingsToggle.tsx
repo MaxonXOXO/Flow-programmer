@@ -42,31 +42,17 @@ export default function SettingsToggle({
         aria-checked={checked}
         onClick={() => !disabled && onChange(!checked)}
         style={{
-          width: 38,
-          height: 22,
+          width: 34,
+          height: 20,
           borderRadius: 999,
-          background: checked ? 'var(--color-accent)' : 'rgba(255, 255, 255, 0.12)',
+          background: checked ? 'var(--color-accent)' : 'var(--color-border)',
           border: 'none',
-          padding: 3,
+          padding: 2,
           cursor: disabled ? 'not-allowed' : 'pointer',
           position: 'relative',
-          transition: 'all 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
+          transition: 'background-color 140ms ease',
           display: 'flex',
           alignItems: 'center',
-          outline: 'none',
-          boxShadow: 'none',
-        }}
-        onFocus={(e) => {
-          e.currentTarget.style.boxShadow = '0 0 0 2px var(--color-accent-blue)'
-        }}
-        onBlur={(e) => {
-          e.currentTarget.style.boxShadow = 'none'
-        }}
-        onMouseDown={(e) => {
-          if (!disabled) e.currentTarget.style.transform = 'scale(0.95)'
-        }}
-        onMouseUp={(e) => {
-          if (!disabled) e.currentTarget.style.transform = 'scale(1)'
         }}
       >
         <div
@@ -75,9 +61,8 @@ export default function SettingsToggle({
             height: 16,
             borderRadius: '50%',
             background: '#ffffff',
-            transform: checked ? 'translateX(16px)' : 'translateX(0px)',
-            transition: 'transform 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
-            boxShadow: '0 2px 4px rgba(0, 0, 0, 0.4)',
+            transform: checked ? 'translateX(14px)' : 'translateX(0px)',
+            transition: 'transform 140ms ease',
           }}
         />
       </button>

@@ -256,12 +256,11 @@ export default function ComponentNode(props: NodeProps) {
             padding: '6px 10px',
             borderTop: '1px solid var(--color-border)',
             background: 'var(--color-bg-elevated)',
-            borderRadius: '0 0 5px 5px',
+            borderRadius: '0 0 6px 6px',
             display: 'flex',
             flexDirection: 'column',
-            gap: 4,
-            fontFamily: 'var(--font-mono)',
-            fontSize: 9.5,
+            gap: 5,
+            fontSize: 10,
           }}
         >
           {isActuatorPkg && (
@@ -269,21 +268,20 @@ export default function ComponentNode(props: NodeProps) {
               <span style={{ display: 'flex', alignItems: 'center', gap: 5, color: 'var(--color-text-dim)' }}>
                 <span
                   style={{
-                    width: 7,
-                    height: 7,
+                    width: 6,
+                    height: 6,
                     borderRadius: '50%',
-                    background: isActuatorOn ? '#22c55e' : '#475569',
-                    boxShadow: isActuatorOn ? '0 0 8px #22c55e' : 'none',
+                    background: isActuatorOn ? 'var(--color-power)' : 'var(--color-border)',
                   }}
                 />
-                SIM
+                State
               </span>
-              <span style={{ fontWeight: 700, color: isActuatorOn ? '#4ade80' : 'var(--color-text-dim)' }}>
+              <span className="font-mono tabular-nums" style={{ fontWeight: 600, color: isActuatorOn ? 'var(--color-power)' : 'var(--color-text-dim)' }}>
                 {connectedPinState?.kind === 'analog'
                   ? `PWM ${connectedPinState.value}`
                   : isActuatorOn
-                    ? 'ON'
-                    : 'OFF'}
+                    ? 'On'
+                    : 'Off'}
               </span>
             </div>
           )}
@@ -291,15 +289,15 @@ export default function ComponentNode(props: NodeProps) {
           {resolvedPkgId === 'servo_motor' && hwState && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span style={{ color: 'var(--color-text-dim)' }}>ANGLE</span>
-                <span style={{ color: '#38bdf8', fontWeight: 700 }}>{Number(hwState.angle ?? 90)}°</span>
+                <span style={{ color: 'var(--color-text-dim)' }}>Angle</span>
+                <span className="font-mono tabular-nums" style={{ color: 'var(--color-text-bright)', fontWeight: 600 }}>{Number(hwState.angle ?? 90)}°</span>
               </div>
-              <div style={{ height: 4, borderRadius: 2, background: 'var(--color-bg-hover)', overflow: 'hidden' }}>
+              <div style={{ height: 3, borderRadius: 999, background: 'var(--color-border)', overflow: 'hidden' }}>
                 <div
                   style={{
                     width: `${Math.max(0, Math.min(100, (Number(hwState.angle ?? 90) / 180) * 100))}%`,
                     height: '100%',
-                    background: '#38bdf8',
+                    background: 'var(--color-accent)',
                   }}
                 />
               </div>
@@ -308,13 +306,14 @@ export default function ComponentNode(props: NodeProps) {
 
           {resolvedPkgId === 'lcd_16x2' && hwState && Array.isArray(hwState.lines) && (
             <div
+              className="font-mono"
               style={{
-                background: '#0f291e',
-                border: '1px solid #1f5c41',
-                borderRadius: 3,
-                padding: '3px 5px',
-                color: '#6ee7b7',
-                fontSize: 8.5,
+                background: 'var(--color-bg-console)',
+                border: '1px solid var(--color-border)',
+                borderRadius: 4,
+                padding: '4px 6px',
+                color: 'var(--color-power)',
+                fontSize: 9,
                 lineHeight: 1.35,
               }}
             >
@@ -325,13 +324,14 @@ export default function ComponentNode(props: NodeProps) {
 
           {resolvedPkgId === 'oled_display' && hwState && (
             <div
+              className="font-mono"
               style={{
-                background: '#060910',
-                border: '1px solid #1e3a5f',
-                borderRadius: 3,
-                padding: '3px 5px',
-                color: '#7dd3fc',
-                fontSize: 8.5,
+                background: 'var(--color-bg-console)',
+                border: '1px solid var(--color-border)',
+                borderRadius: 4,
+                padding: '4px 6px',
+                color: 'var(--color-analog)',
+                fontSize: 9,
                 minHeight: 18,
               }}
             >
@@ -340,10 +340,10 @@ export default function ComponentNode(props: NodeProps) {
           )}
 
           {resolvedPkgId === 'ultrasonic_hcsr04' && hwKey && hwState && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span style={{ color: 'var(--color-text-dim)' }}>DIST</span>
-                <span style={{ color: '#4ade80', fontWeight: 700 }}>{Number(hwState.distance ?? 50)} cm</span>
+                <span style={{ color: 'var(--color-text-dim)' }}>Distance</span>
+                <span className="font-mono tabular-nums" style={{ color: 'var(--color-text-bright)', fontWeight: 600 }}>{Number(hwState.distance ?? 50)} cm</span>
               </div>
               <input
                 type="range"
@@ -351,15 +351,15 @@ export default function ComponentNode(props: NodeProps) {
                 max={400}
                 value={Number(hwState.distance ?? 50)}
                 onChange={(e) => setHardwareMockValue(hwKey!, 'distance', Number(e.target.value))}
-                style={{ width: '100%', accentColor: '#22c55e', height: 12 }}
+                className="ui-range"
               />
             </div>
           )}
 
           {resolvedPkgId === 'dht11' && hwState && (
-            <div style={{ display: 'flex', justifyContent: 'space-between', color: '#4ade80', fontWeight: 700 }}>
+            <div className="font-mono tabular-nums" style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--color-text-bright)', fontWeight: 500 }}>
               <span>{Number(hwState.temperature ?? 24)}°C</span>
-              <span style={{ color: '#38bdf8' }}>{Number(hwState.humidity ?? 45)}%</span>
+              <span style={{ color: 'var(--color-analog)' }}>{Number(hwState.humidity ?? 45)}%</span>
             </div>
           )}
 
@@ -375,25 +375,25 @@ export default function ComponentNode(props: NodeProps) {
               }}
               style={{
                 width: '100%',
-                padding: '2px 6px',
-                borderRadius: 3,
-                border: `1px solid ${Number(hwState.val ?? 0) > 0 ? 'rgba(34,197,94,0.5)' : 'var(--color-border)'}`,
-                background: Number(hwState.val ?? 0) > 0 ? 'rgba(34,197,94,0.2)' : 'var(--color-bg-subtle)',
-                color: Number(hwState.val ?? 0) > 0 ? '#4ade80' : 'var(--color-text-dim)',
-                fontSize: 9,
-                fontWeight: 700,
+                padding: '3px 6px',
+                borderRadius: 4,
+                border: `1px solid ${Number(hwState.val ?? 0) > 0 ? 'var(--color-accent)' : 'var(--color-border)'}`,
+                background: Number(hwState.val ?? 0) > 0 ? 'var(--color-accent-dim)' : 'var(--color-bg-subtle)',
+                color: Number(hwState.val ?? 0) > 0 ? 'var(--color-accent)' : 'var(--color-text-dim)',
+                fontSize: 10,
+                fontWeight: 600,
                 cursor: 'pointer',
               }}
             >
-              {Number(hwState.val ?? 0) > 0 ? 'TRIGGERED (1)' : 'IDLE (0)'}
+              {Number(hwState.val ?? 0) > 0 ? 'Triggered' : 'Idle'}
             </button>
           )}
 
           {isAnalogSensor && hwKey && hwState && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span style={{ color: 'var(--color-text-dim)' }}>ANALOG</span>
-                <span style={{ color: '#38bdf8', fontWeight: 700 }}>{Number(hwState.val ?? 512)}</span>
+                <span style={{ color: 'var(--color-text-dim)' }}>Analog</span>
+                <span className="font-mono tabular-nums" style={{ color: 'var(--color-text-bright)', fontWeight: 600 }}>{Number(hwState.val ?? 512)}</span>
               </div>
               <input
                 type="range"
@@ -401,7 +401,7 @@ export default function ComponentNode(props: NodeProps) {
                 max={1023}
                 value={Number(hwState.val ?? 512)}
                 onChange={(e) => setHardwareMockValue(hwKey!, 'val', Number(e.target.value))}
-                style={{ width: '100%', accentColor: '#3b82f6', height: 12 }}
+                className="ui-range"
               />
             </div>
           )}
@@ -416,15 +416,16 @@ export default function ComponentNode(props: NodeProps) {
             resolvedPkgId !== 'dht11' &&
             connectedPinState && (
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span style={{ color: 'var(--color-text-dim)' }}>{connectedPinState.pin}</span>
+                <span className="font-mono" style={{ color: 'var(--color-text-dim)' }}>{connectedPinState.pin}</span>
                 <span
+                  className="font-mono tabular-nums"
                   style={{
-                    fontWeight: 700,
+                    fontWeight: 600,
                     color:
                       connectedPinState.kind === 'analog'
-                        ? '#38bdf8'
+                        ? 'var(--color-analog)'
                         : connectedPinState.value > 0
-                          ? '#4ade80'
+                          ? 'var(--color-power)'
                           : 'var(--color-text-dim)',
                   }}
                 >
@@ -442,14 +443,14 @@ export default function ComponentNode(props: NodeProps) {
       {/* Parameters / Variant section */}
       {params && params.variant !== undefined && (
         <div style={{
-          padding: '4px 10px 8px',
-          borderTop: '1px solid rgba(255,255,255,0.03)',
+          padding: '6px 10px 8px',
+          borderTop: '1px solid var(--color-border-subtle)',
           display: 'flex',
           flexDirection: 'column',
           gap: 4,
         }}>
-          <span style={{ fontSize: 8.5, color: 'var(--color-text-dim)', fontWeight: 600 }}>
-            VARIANT / MODE
+          <span style={{ fontSize: 10, color: 'var(--color-text-dim)', fontWeight: 500 }}>
+            Mode
           </span>
           <select
             value={params.variant}

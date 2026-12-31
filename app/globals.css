@@ -144,10 +144,17 @@ select:focus:not(:focus-visible) {
 }
 
 .react-flow__edge.animated .react-flow__edge-path {
-  stroke: var(--color-accent-blue) !important;
-  stroke-dasharray: 6 6;
+  stroke: var(--color-accent) !important;
+  stroke-dasharray: 4 5;
+  stroke-linecap: round;
   animation: flowDash 0.8s linear infinite;
-  filter: drop-shadow(0 0 2px color-mix(in srgb, var(--color-accent-blue) 55%, transparent));
+}
+
+.react-flow__edge.sim-edge-active .react-flow__edge-path {
+  stroke: var(--color-power) !important;
+  stroke-width: 2.5px !important;
+  stroke-dasharray: 4 5;
+  stroke-linecap: round;
 }
 
 .react-flow__edge.selected .react-flow__edge-path {
@@ -498,6 +505,102 @@ select:focus:not(:focus-visible) {
   outline: none;
 }
 
+/* ── Custom Design-System Range Slider ───────────────────────────────────── */
+.ui-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 14px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.ui-range::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 999px;
+  background: var(--color-border);
+}
+
+.ui-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--color-accent);
+  border: 2px solid var(--color-bg-panel);
+  margin-top: -4px;
+  transition: transform 120ms ease;
+}
+
+.ui-range:hover::-webkit-slider-thumb {
+  transform: scale(1.12);
+}
+
+.ui-range::-moz-range-track {
+  height: 3px;
+  border-radius: 999px;
+  background: var(--color-border);
+}
+
+.ui-range::-moz-range-thumb {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--color-accent);
+  border: 2px solid var(--color-bg-panel);
+  transition: transform 120ms ease;
+}
+
+.ui-range:hover::-moz-range-thumb {
+  transform: scale(1.12);
+}
+
+/* ── Deep Black (OLED) Theme Override ───────────────────────────────────── */
+[data-theme="deep-black"] {
+  --color-bg-base:     #000000;
+  --color-bg-panel:    #050506;
+  --color-bg-header:   #08080a;
+  --color-bg-input:    #0a0a0d;
+  --color-bg-card:     rgba(6, 6, 8, 0.96);
+  --color-bg-overlay:  rgba(0, 0, 0, 0.88);
+  --color-bg-elevated: #0d0d11;
+  --color-bg-console:  #000000;
+  --color-bg-hover:    rgba(255, 255, 255, 0.06);
+  --color-bg-subtle:   rgba(255, 255, 255, 0.03);
+  --color-canvas-grid: rgba(255, 255, 255, 0.055);
+  --color-dropdown-bg: rgba(8, 8, 10, 0.98);
+  --color-shadow:      rgba(0, 0, 0, 0.85);
+  --color-border:        rgba(255, 255, 255, 0.1);
+  --color-border-subtle: rgba(255, 255, 255, 0.055);
+  --color-text-bright: #f4f4f6;
+  --color-text-normal: #c8cbd2;
+  --color-text-dim:    rgba(244, 244, 246, 0.56);
+  --color-text-muted:  rgba(244, 244, 246, 0.36);
+}
+
+/* ── Midnight Theme Override ─────────────────────────────────────────────── */
+[data-theme="midnight"] {
+  --color-bg-base:     #0b101b;
+  --color-bg-panel:    #0f1624;
+  --color-bg-header:   #121a2b;
+  --color-bg-input:    #0d1421;
+  --color-bg-card:     rgba(15, 22, 36, 0.96);
+  --color-bg-overlay:  rgba(7, 11, 19, 0.84);
+  --color-bg-elevated: #162033;
+  --color-bg-console:  #080c15;
+  --color-bg-hover:    rgba(148, 163, 184, 0.09);
+  --color-bg-subtle:   rgba(148, 163, 184, 0.045);
+  --color-canvas-grid: rgba(148, 163, 184, 0.075);
+  --color-dropdown-bg: rgba(15, 22, 36, 0.98);
+  --color-border:        rgba(148, 163, 184, 0.14);
+  --color-border-subtle: rgba(148, 163, 184, 0.075);
+  --color-text-bright: #f1f5f9;
+  --color-text-normal: #cbd5e1;
+  --color-text-dim:    rgba(203, 213, 225, 0.6);
+  --color-text-muted:  rgba(148, 163, 184, 0.48);
+}
+
 /* ── Light Theme Override ────────────────────────────────────────────────── */
 [data-theme="light"] {
   --color-bg-base:     #f4f5f7;
@@ -604,7 +707,7 @@ select:focus:not(:focus-visible) {
 .dockview-theme-flow {
   --dv-paneview-header-border-color: var(--color-border);
   --dv-tabs-and-actions-container-background-color: var(--color-bg-header);
-  --dv-tabs-and-actions-container-height: 30px;
+  --dv-tabs-and-actions-container-height: 34px;
   --dv-tabs-and-actions-container-font-size: 11px;
   --dv-activegroup-visiblepanel-tab-background-color: var(--color-bg-panel);
   --dv-activegroup-hiddenpanel-tab-background-color: var(--color-bg-header);
@@ -645,9 +748,13 @@ select:focus:not(:focus-visible) {
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
 }
 
-/* ── Preferences Search Filtering ────────────────────────────────────────── */
+/* ── Preferences Search Filtering & Hairline Rows ────────────────────────── */
 .settings-section-searching:not(:has([data-settings-card])) {
   display: none;
+}
+
+.settings-row-group > [data-settings-card] + [data-settings-card] {
+  border-top: 1px solid var(--color-border-subtle);
 }
 
 /* ── Canvas Node Entrance Animation Toggle ───────────────────────────────── */

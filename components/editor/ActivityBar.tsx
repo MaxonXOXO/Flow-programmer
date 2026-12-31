@@ -1,20 +1,18 @@
 'use client'
 
 import { useFlowStore } from '@/store/userFlowStore'
-import { usePanelStore } from '@/store/usePanelStore'
 import { useSettingsStore } from '@/store/useSettingsStore'
 import { 
   LayoutGrid, 
   Network, 
   Code2, 
   LineChart, 
+  FileCode2,
   Settings
 } from 'lucide-react'
 
 export default function ActivityBar() {
   const { activeSidebarPanel, toggleSidebarPanel, showSidebar } = useFlowStore()
-  const openCodePanel = usePanelStore((s) => s.openCodePanel)
-  const openSimulationPanel = usePanelStore((s) => s.openSimulationPanel)
   const openPreferences = useSettingsStore((s) => s.openPreferences)
 
   const topItems = [
@@ -36,15 +34,22 @@ export default function ActivityBar() {
       id: 'code' as const,
       label: 'Code & Build',
       icon: Code2,
-      active: false,
-      onClick: openCodePanel,
+      active: showSidebar && activeSidebarPanel === 'code',
+      onClick: () => toggleSidebarPanel('code'),
     },
     {
       id: 'simulation' as const,
       label: 'Simulation',
       icon: LineChart,
-      active: false,
-      onClick: openSimulationPanel,
+      active: showSidebar && activeSidebarPanel === 'simulation',
+      onClick: () => toggleSidebarPanel('simulation'),
+    },
+    {
+      id: 'reverse' as const,
+      label: 'Code → Flow',
+      icon: FileCode2,
+      active: showSidebar && activeSidebarPanel === 'reverse',
+      onClick: () => toggleSidebarPanel('reverse'),
     },
   ]
 

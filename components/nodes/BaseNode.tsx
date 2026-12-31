@@ -262,6 +262,10 @@ export function getVisibleNodeParams(params: Record<string, string>): [string, s
         return false
       }
     }
+    // Hide redundant 'out' alias when 'pin' is already shown (e.g. water_level sensor)
+    if (key === 'out' && params.pin !== undefined) {
+      return false
+    }
     // Hide legacy 'var' if 'target' is present
     if (key === 'var' && params.target !== undefined) {
       return false
@@ -278,9 +282,59 @@ export default function BaseNode({ id, data, selected }: NodeProps) {
   const nodeData = data as unknown as BaseNodeData
   const type = nodeData.nodeType || 'start'
   const style = categoryStyles[type] || categoryStyles.start
-  const { simState, subFlows, subFlowStack, flowNodes, updateAnyFlowNodeData } = useFlowStore()
+  const {
+    simState,
+    subFlows,
+    subFlowStack,
+    flowNodes,
+    documents,
+    activeDocumentId,
+    updateAnyFlowNodeData,
+  } = useFlowStore()
   const params = nodeData.params || {}
   const hasSubFlow = type === 'function' && subFlows[id] && subFlows[id].nodes.length > 2
+
+  // Display-only $param resolution when viewing a component subflow
+  const activeDoc = documents.find(d => d.id === activeDocumentId)
+  const resolvedBindings: Record<string, string> = {}
+  if (activeDoc?.type === 'subflow') {
+    const subDoc = activeDoc as any
+    const boundNode = flowNodes.find((n: any) => {
+      const d = n.data || {}
+      return (
+        (subDoc.componentInstanceId && d.componentInstanceId === subDoc.componentInstanceId) ||
+        d.subflowDocId === subDoc.id ||
+        d.params?.subflowDocId === subDoc.id
+      )
+    })
+    const boundParams = (boundNode?.data as any)?.params || {}
+    Object.entries(boundParams).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && typeof v !== 'object') {
+        resolvedBindings[k] = String(v)
+      }
+    })
+    if (boundParams.instanceName === undefined && (boundNode?.data as any)?.instanceName) {
+      resolvedBindings.instanceName = String((boundNode!.data as any).instanceName)
+    }
+    // Map common pin alias fallbacks (e.g. $out -> params.pin)
+    if (resolvedBindings.out === undefined && resolvedBindings.pin !== undefined) {
+      resolvedBindings.out = resolvedBindings.pin
+    }
+    if (resolvedBindings.ao === undefined && resolvedBindings.pin !== undefined) {
+      resolvedBindings.ao = resolvedBindings.pin
+    }
+  }
+
+  const resolveDisplayToken = (raw: string): { value: string; token?: string } => {
+    const trimmed = raw.trim()
+    if (trimmed.startsWith('$')) {
+      const key = trimmed.slice(1)
+      if (resolvedBindings[key] !== undefined && resolvedBindings[key] !== '') {
+        return { value: resolvedBindings[key], token: trimmed }
+      }
+    }
+    return { value: raw }
+  }
 
   const isSubFlowStart = type === 'start' && subFlowStack.length > 0
   const parentFnNode = isSubFlowStart ? (() => {
@@ -360,6 +414,10 @@ export default function BaseNode({ id, data, selected }: NodeProps) {
 
   // True if simulation runner is currently executing this specific node block
   const isActive = simState.running && simState.currentNodeId === id
+  const isMuted = Boolean((nodeData as any)?.muted)
+  const activeModifierCount = Array.isArray((nodeData as any)?.modifiers)
+    ? (nodeData as any).modifiers.filter((m: any) => m?.enabled !== false).length
+    : 0
 
   const isSimpleLoopSubFlowStart =
     isSubFlowStart && Boolean(parentFnNode && (parentFnNode.data as any)?.nodeType === 'simple_loop')
@@ -386,23 +444,25 @@ export default function BaseNode({ id, data, selected }: NodeProps) {
       className="transition-shadow duration-200"
       style={{
         background: 'var(--color-bg-panel)',
-        border: `1px solid ${
-          isActive 
-            ? '#2fd18b' 
-            : selected 
-              ? 'var(--color-accent-blue)' 
-              : 'var(--color-border)'
-        }`,
+        border: isMuted
+          ? '1px dashed var(--color-border)'
+          : `1px solid ${
+              isActive
+                ? '#2fd18b'
+                : selected
+                  ? 'var(--color-accent-blue)'
+                  : 'var(--color-border)'
+            }`,
         borderRadius: 8,
         minWidth: 180,
         fontFamily: 'var(--font-sans)',
         boxShadow: isActive
           ? '0 0 0 2px var(--color-power), 0 8px 20px var(--color-shadow)'
-          : selected 
-            ? '0 0 0 1.5px var(--color-accent), 0 6px 18px var(--color-shadow)' 
+          : selected
+            ? '0 0 0 1.5px var(--color-accent), 0 6px 18px var(--color-shadow)'
             : '0 4px 12px var(--color-shadow)',
         position: 'relative',
-        opacity: simState.running && !isActive ? 0.55 : 1,
+        opacity: isMuted ? 0.45 : simState.running && !isActive ? 0.55 : 1,
         transition: 'opacity 180ms ease, box-shadow 140ms ease',
         // Removed overflow: hidden so connection handle dots are not clipped!
       }}
@@ -434,6 +494,35 @@ export default function BaseNode({ id, data, selected }: NodeProps) {
         }}>
           {nodeLabel}
         </span>
+        {isMuted && (
+          <span
+            className="font-mono"
+            style={{
+              fontSize: 9.5,
+              color: 'var(--color-text-muted)',
+              flexShrink: 0,
+            }}
+          >
+            Muted
+          </span>
+        )}
+        {activeModifierCount > 0 && (
+          <span
+            className="font-mono"
+            title={`${activeModifierCount} active modifier${activeModifierCount === 1 ? '' : 's'}`}
+            style={{
+              fontSize: 9,
+              color: 'var(--color-accent)',
+              background: 'var(--color-accent-dim)',
+              borderRadius: 3,
+              padding: '0 4px',
+              lineHeight: '14px',
+              flexShrink: 0,
+            }}
+          >
+            {activeModifierCount}m
+          </span>
+        )}
         {type === 'function' && (
           <Maximize2 className="w-3 h-3" style={{ color: hasSubFlow ? 'var(--color-power)' : 'var(--color-text-dim)', marginLeft: 2 }} />
         )}
@@ -475,152 +564,133 @@ export default function BaseNode({ id, data, selected }: NodeProps) {
             const returnType = actualParams.returnType || 'void'
 
             return (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                {/* Returns Type (Previous Clean Style) */}
-                <div>
-                  <div style={{ fontSize: 8.5, color: 'var(--color-text-dim)', fontFamily: 'var(--font-mono)', textTransform: 'uppercase', marginBottom: 2, fontWeight: 600 }}>
-                    returns
-                  </div>
-                  <div style={{ background: 'var(--color-bg-input)', border: '1px solid var(--color-border)', borderRadius: 4, padding: '3px 8px', fontSize: 10.5, color: 'var(--color-text-bright)', fontFamily: 'var(--font-mono)' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', margin: '-10px -12px' }}>
+                {/* Return type row */}
+                <div style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  height: 26,
+                  padding: '0 12px',
+                  borderBottom: '1px solid var(--color-border-subtle)',
+                }}>
+                  <span style={{ fontSize: 10.5, color: 'var(--color-text-dim)' }}>Returns</span>
+                  <span className="font-mono" style={{ fontSize: 10.5, color: 'var(--color-text-bright)' }}>
                     {returnType}
-                  </div>
+                  </span>
                 </div>
 
-                {/* Input Handles List (Clean - No Blue Background Box) */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 2 }}>
-                  <div style={{ fontSize: 8.5, color: 'var(--color-text-dim)', fontFamily: 'var(--font-mono)', textTransform: 'uppercase', fontWeight: 600 }}>
-                    Inputs ({inputsList.length})
-                  </div>
-
-                  {inputsList.map((input, idx) => (
-                    <div
-                      key={idx}
-                      style={{
-                        position: 'relative',
-                        display: 'flex',
-                        alignItems: 'center',
-                        height: 20,
-                        marginLeft: -12,
-                        paddingLeft: 12,
-                        paddingRight: 4,
-                      }}
-                    >
-                      <Handle
-                        type="target"
-                        position={Position.Left}
-                        id={`input_${input.name}`}
-                        style={{
-                          position: 'absolute',
-                          left: 0,
-                          top: '50%',
-                          transform: 'translate(-50%, -50%)',
-                          width: 8,
-                          height: 8,
-                          background: 'var(--color-bg-panel)',
-                          border: '2px solid #38bdf8',
-                          borderRadius: '50%',
-                          cursor: 'pointer',
-                          boxShadow: '0 0 6px rgba(56, 189, 248, 0.6)',
-                          zIndex: 20,
-                        }}
-                      />
-                      <span style={{ fontSize: 10, fontFamily: 'var(--font-mono)', color: '#38bdf8', fontWeight: 600 }}>
-                        {input.name}
-                      </span>
-                      <span style={{ fontSize: 9, fontFamily: 'var(--font-mono)', color: 'var(--color-text-dim)', marginLeft: 'auto' }}>
-                        :{input.type}
-                      </span>
-                      <button
-                        onClick={e => handleRemoveInputOnNode(e, idx)}
-                        title={`Remove ${input.name}`}
-                        style={{
-                          background: 'transparent',
-                          border: 'none',
-                          color: '#ef5f5f',
-                          cursor: 'pointer',
-                          padding: '0 2px',
-                          marginLeft: 4,
-                          display: 'flex',
-                          alignItems: 'center',
-                          opacity: 0.5,
-                        }}
-                        onMouseEnter={e => e.currentTarget.style.opacity = '1'}
-                        onMouseLeave={e => e.currentTarget.style.opacity = '0.5'}
-                      >
-                        <Trash2 className="w-2.5 h-2.5" />
-                      </button>
-                    </div>
-                  ))}
-
-                  {/* Add Input Option at Bottom Panel */}
-                  <button
-                    onClick={handleAddInputOnNode}
+                {/* Input parameter rows */}
+                {inputsList.map((input, idx) => (
+                  <div
+                    key={idx}
                     style={{
-                      background: 'transparent',
-                      border: '1px dashed rgba(56, 189, 248, 0.3)',
-                      borderRadius: 4,
-                      padding: '3px 6px',
-                      fontSize: 9.5,
-                      color: '#38bdf8',
-                      fontFamily: 'var(--font-mono)',
-                      cursor: 'pointer',
+                      position: 'relative',
                       display: 'flex',
                       alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: 4,
-                      marginTop: 3,
+                      height: 26,
+                      padding: '0 10px 0 12px',
+                      borderBottom: '1px solid var(--color-border-subtle)',
+                      gap: 6,
                     }}
-                    onMouseEnter={e => e.currentTarget.style.background = 'rgba(56, 189, 248, 0.1)'}
-                    onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
                   >
-                    <Plus className="w-3 h-3" />
-                    <span>Add Input</span>
-                  </button>
-                </div>
-
-                {/* Output Handle for returnType */}
-                {returnType !== 'void' && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 2, marginTop: 2 }}>
-                    <div style={{ fontSize: 8.5, color: 'var(--color-text-dim)', fontFamily: 'var(--font-mono)', textTransform: 'uppercase', fontWeight: 600 }}>
-                      Output
-                    </div>
-                    <div
+                    <Handle
+                      type="target"
+                      position={Position.Left}
+                      id={`input_${input.name}`}
                       style={{
-                        position: 'relative',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        height: 20,
-                        marginRight: -12,
-                        paddingRight: 12,
+                        position: 'absolute',
+                        left: 0,
+                        top: '50%',
+                        transform: 'translate(-50%, -50%)',
+                        width: 8,
+                        height: 8,
+                        background: 'var(--color-bg-panel)',
+                        border: '2px solid var(--color-analog)',
+                        borderRadius: '50%',
+                        cursor: 'pointer',
+                        zIndex: 20,
                       }}
+                    />
+                    <span className="font-mono" style={{ fontSize: 11, color: 'var(--color-text-bright)' }}>
+                      {input.name}
+                    </span>
+                    <span className="font-mono" style={{ fontSize: 10, color: 'var(--color-text-dim)', marginLeft: 'auto' }}>
+                      {input.type}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={e => handleRemoveInputOnNode(e, idx)}
+                      title={`Remove ${input.name}`}
+                      className="ui-tab-close"
+                      style={{ marginLeft: 2, padding: 2 }}
                     >
-                      <span style={{ fontSize: 10, fontFamily: 'var(--font-mono)', color: '#a855f7', fontWeight: 600 }}>
-                        return
-                      </span>
-                      <span style={{ fontSize: 9, fontFamily: 'var(--font-mono)', color: 'var(--color-text-dim)' }}>
-                        :{returnType}
-                      </span>
-                      <Handle
-                        type="source"
-                        position={Position.Right}
-                        id="return"
-                        style={{
-                          position: 'absolute',
-                          right: 0,
-                          top: '50%',
-                          transform: 'translate(50%, -50%)',
-                          width: 8,
-                          height: 8,
-                          background: 'var(--color-bg-panel)',
-                          border: '2px solid #a855f7',
-                          borderRadius: '50%',
-                          cursor: 'pointer',
-                          boxShadow: '0 0 6px rgba(168, 85, 247, 0.6)',
-                          zIndex: 20,
-                        }}
-                      />
-                    </div>
+                      <Trash2 className="w-2.5 h-2.5" />
+                    </button>
+                  </div>
+                ))}
+
+                {/* Add input row */}
+                <button
+                  type="button"
+                  onClick={handleAddInputOnNode}
+                  className="ui-hover-surface"
+                  style={{
+                    width: '100%',
+                    height: 26,
+                    background: 'transparent',
+                    border: 'none',
+                    borderBottom: returnType !== 'void' ? '1px solid var(--color-border-subtle)' : 'none',
+                    padding: '0 12px',
+                    fontSize: 10.5,
+                    color: 'var(--color-text-dim)',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    textAlign: 'left',
+                  }}
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>Add input</span>
+                </button>
+
+                {/* Output return handle row */}
+                {returnType !== 'void' && (
+                  <div
+                    style={{
+                      position: 'relative',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      height: 26,
+                      padding: '0 12px',
+                    }}
+                  >
+                    <span className="font-mono" style={{ fontSize: 11, color: 'var(--color-text-bright)' }}>
+                      return
+                    </span>
+                    <span className="font-mono" style={{ fontSize: 10, color: 'var(--color-text-dim)' }}>
+                      {returnType}
+                    </span>
+                    <Handle
+                      type="source"
+                      position={Position.Right}
+                      id="return"
+                      style={{
+                        position: 'absolute',
+                        right: 0,
+                        top: '50%',
+                        transform: 'translate(50%, -50%)',
+                        width: 8,
+                        height: 8,
+                        background: 'var(--color-bg-panel)',
+                        border: '2px solid var(--color-accent)',
+                        borderRadius: '50%',
+                        cursor: 'pointer',
+                        zIndex: 20,
+                      }}
+                    />
                   </div>
                 )}
               </div>
@@ -648,117 +718,108 @@ export default function BaseNode({ id, data, selected }: NodeProps) {
             const returnType = fnParams.returnType || params.returnType || 'void'
 
             return (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <div>
-                  <div style={{ fontSize: 8.5, color: 'var(--color-text-dim)', fontFamily: 'var(--font-mono)', textTransform: 'uppercase', marginBottom: 3, fontWeight: 600 }}>
-                    Target Function
-                  </div>
-                  <div style={{ background: 'var(--color-bg-input)', border: '1px solid var(--color-border)', borderRadius: 4, padding: '4px 8px', fontSize: 11, color: '#3b82f6', fontFamily: 'var(--font-mono)', fontWeight: 600 }}>
-                    {targetFnName ? `${targetFnName}()` : '(Select Function)'}
-                  </div>
+              <div style={{ display: 'flex', flexDirection: 'column', margin: '-10px -12px' }}>
+                {/* Target row */}
+                <div style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  height: 28,
+                  padding: '0 12px',
+                  borderBottom: inputsList.length > 0 || returnType !== 'void' ? '1px solid var(--color-border-subtle)' : 'none',
+                  gap: 8,
+                }}>
+                  <span style={{ fontSize: 10.5, color: 'var(--color-text-dim)' }}>Target</span>
+                  <span
+                    className="font-mono"
+                    style={{
+                      fontSize: 11,
+                      color: targetFnName ? 'var(--color-text-bright)' : 'var(--color-text-muted)',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {targetFnName ? `${targetFnName}()` : 'Unassigned'}
+                  </span>
                 </div>
 
-                {/* Input Handles for Function Call */}
-                {inputsList.length > 0 && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 2 }}>
-                    <div style={{ fontSize: 8.5, color: 'var(--color-text-dim)', fontFamily: 'var(--font-mono)', textTransform: 'uppercase', fontWeight: 600 }}>
-                      Inputs
-                    </div>
-                    {inputsList.map((input, idx) => (
-                      <div
-                        key={idx}
-                        style={{
-                          position: 'relative',
-                          display: 'flex',
-                          alignItems: 'center',
-                          height: 22,
-                          background: 'rgba(56, 189, 248, 0.08)',
-                          border: '1px solid rgba(56, 189, 248, 0.2)',
-                          borderRadius: 4,
-                          paddingLeft: 8,
-                          paddingRight: 6,
-                          marginLeft: -12,
-                          marginRight: 0,
-                        }}
-                      >
-                        <Handle
-                          type="target"
-                          position={Position.Left}
-                          id={`input_${input.name}`}
-                          style={{
-                            position: 'absolute',
-                            left: 0,
-                            top: '50%',
-                            transform: 'translate(-50%, -50%)',
-                            width: 8,
-                            height: 8,
-                            background: 'var(--color-bg-panel)',
-                            border: '2px solid #38bdf8',
-                            borderRadius: '50%',
-                            cursor: 'pointer',
-                            boxShadow: '0 0 6px rgba(56, 189, 248, 0.6)',
-                            zIndex: 20,
-                          }}
-                        />
-                        <span style={{ fontSize: 10, fontFamily: 'var(--font-mono)', color: '#38bdf8', fontWeight: 600 }}>
-                          {input.name}
-                        </span>
-                        <span style={{ fontSize: 9, fontFamily: 'var(--font-mono)', color: 'var(--color-text-dim)', marginLeft: 'auto' }}>
-                          :{input.type}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                {/* Output Handle for Function Call */}
-                {returnType !== 'void' && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 2 }}>
-                    <div style={{ fontSize: 8.5, color: 'var(--color-text-dim)', fontFamily: 'var(--font-mono)', textTransform: 'uppercase', fontWeight: 600 }}>
-                      Outputs
-                    </div>
-                    <div
+                {/* Input handles */}
+                {inputsList.map((input, idx) => (
+                  <div
+                    key={idx}
+                    style={{
+                      position: 'relative',
+                      display: 'flex',
+                      alignItems: 'center',
+                      height: 26,
+                      padding: '0 12px',
+                      borderBottom: idx < inputsList.length - 1 || returnType !== 'void' ? '1px solid var(--color-border-subtle)' : 'none',
+                    }}
+                  >
+                    <Handle
+                      type="target"
+                      position={Position.Left}
+                      id={`input_${input.name}`}
                       style={{
-                        position: 'relative',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        height: 22,
-                        background: 'rgba(168, 85, 247, 0.08)',
-                        border: '1px solid rgba(168, 85, 247, 0.2)',
-                        borderRadius: 4,
-                        paddingLeft: 6,
-                        paddingRight: 8,
-                        marginLeft: 0,
-                        marginRight: -12,
+                        position: 'absolute',
+                        left: 0,
+                        top: '50%',
+                        transform: 'translate(-50%, -50%)',
+                        width: 8,
+                        height: 8,
+                        background: 'var(--color-bg-panel)',
+                        border: '2px solid var(--color-analog)',
+                        borderRadius: '50%',
+                        cursor: 'pointer',
+                        zIndex: 20,
                       }}
-                    >
-                      <span style={{ fontSize: 10, fontFamily: 'var(--font-mono)', color: '#a855f7', fontWeight: 600 }}>
-                        {params.assignTo || 'return'}
-                      </span>
-                      <span style={{ fontSize: 9, fontFamily: 'var(--font-mono)', color: 'var(--color-text-dim)' }}>
-                        :{returnType}
-                      </span>
-                      <Handle
-                        type="source"
-                        position={Position.Right}
-                        id="return"
-                        style={{
-                          position: 'absolute',
-                          right: 0,
-                          top: '50%',
-                          transform: 'translate(50%, -50%)',
-                          width: 8,
-                          height: 8,
-                          background: 'var(--color-bg-panel)',
-                          border: '2px solid #a855f7',
-                          borderRadius: '50%',
-                          cursor: 'pointer',
-                          boxShadow: '0 0 6px rgba(168, 85, 247, 0.6)',
-                          zIndex: 20,
-                        }}
-                      />
-                    </div>
+                    />
+                    <span className="font-mono" style={{ fontSize: 11, color: 'var(--color-text-bright)' }}>
+                      {input.name}
+                    </span>
+                    <span className="font-mono" style={{ fontSize: 10, color: 'var(--color-text-dim)', marginLeft: 'auto' }}>
+                      {input.type}
+                    </span>
+                  </div>
+                ))}
+
+                {/* Output handle */}
+                {returnType !== 'void' && (
+                  <div
+                    style={{
+                      position: 'relative',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      height: 26,
+                      padding: '0 12px',
+                    }}
+                  >
+                    <span className="font-mono" style={{ fontSize: 11, color: 'var(--color-text-bright)' }}>
+                      {params.assignTo || 'return'}
+                    </span>
+                    <span className="font-mono" style={{ fontSize: 10, color: 'var(--color-text-dim)' }}>
+                      {returnType}
+                    </span>
+                    <Handle
+                      type="source"
+                      position={Position.Right}
+                      id="return"
+                      style={{
+                        position: 'absolute',
+                        right: 0,
+                        top: '50%',
+                        transform: 'translate(50%, -50%)',
+                        width: 8,
+                        height: 8,
+                        background: 'var(--color-bg-panel)',
+                        border: '2px solid var(--color-accent)',
+                        borderRadius: '50%',
+                        cursor: 'pointer',
+                        zIndex: 20,
+                      }}
+                    />
                   </div>
                 )}
               </div>
@@ -776,85 +837,168 @@ export default function BaseNode({ id, data, selected }: NodeProps) {
                 }).length
               : 0
             return (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-                  <span
-                    style={{
-                      fontSize: 9,
-                      fontWeight: 700,
-                      fontFamily: 'var(--font-mono)',
-                      color: '#10b981',
-                      background: 'rgba(16, 185, 129, 0.14)',
-                      border: '1px solid rgba(16, 185, 129, 0.35)',
-                      padding: '1px 6px',
-                      borderRadius: 4,
-                    }}
-                  >
-                    {loopForever ? '∞ Forever' : `${repeatCount}× per trigger`}
-                  </span>
-                  <span style={{ fontSize: 9, color: 'var(--color-text-dim)', fontFamily: 'var(--font-mono)' }}>
-                    {stepCount} {stepCount === 1 ? 'step' : 'steps'}
+              <div style={{ display: 'flex', flexDirection: 'column', margin: '-10px -12px' }}>
+                <div style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  height: 26,
+                  padding: '0 12px',
+                  borderBottom: '1px solid var(--color-border-subtle)',
+                }}>
+                  <span style={{ fontSize: 10.5, color: 'var(--color-text-dim)' }}>Repeat</span>
+                  <span className="font-mono tabular-nums" style={{ fontSize: 11, color: 'var(--color-text-bright)' }}>
+                    {loopForever ? 'Forever' : `${repeatCount}×`}
                   </span>
                 </div>
-                <div style={{ fontSize: 9, color: 'var(--color-text-dim)', fontStyle: 'italic' }}>
-                  Double-click to edit sequence
+                <div style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  height: 26,
+                  padding: '0 12px',
+                  borderBottom: '1px solid var(--color-border-subtle)',
+                }}>
+                  <span style={{ fontSize: 10.5, color: 'var(--color-text-dim)' }}>Steps</span>
+                  <span className="font-mono tabular-nums" style={{ fontSize: 11, color: 'var(--color-text-bright)' }}>
+                    {stepCount}
+                  </span>
+                </div>
+                <div style={{
+                  height: 24,
+                  padding: '0 12px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  fontSize: 10,
+                  color: 'var(--color-text-muted)',
+                }}>
+                  Double-click to edit
                 </div>
               </div>
             )
           })()
+        ) : type === 'peripheral_op' ? (
+          (() => {
+            const opName = String(actualParams.op || 'operation')
+            const rawArgs = (actualParams as any).args
+            const argsList: string[] = Array.isArray(rawArgs)
+              ? rawArgs.map((a) => String(a))
+              : typeof rawArgs === 'string' && rawArgs.trim() !== ''
+                ? rawArgs.split(',').map((s) => s.trim())
+                : []
+            return (
+              <div style={{ display: 'flex', flexDirection: 'column', margin: '-10px -12px' }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    height: 26,
+                    padding: '0 12px',
+                    borderBottom: argsList.length > 0 ? '1px solid var(--color-border-subtle)' : 'none',
+                  }}
+                >
+                  <span style={{ fontSize: 10.5, color: 'var(--color-text-dim)' }}>Action</span>
+                  <span className="font-mono" style={{ fontSize: 11, color: 'var(--color-text-bright)' }}>
+                    {opName}()
+                  </span>
+                </div>
+                {argsList.map((arg, idx) => {
+                  const resolved = resolveDisplayToken(arg)
+                  return (
+                    <div
+                      key={idx}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 8,
+                        height: 25,
+                        padding: '0 12px',
+                        borderTop: idx === 0 ? 'none' : '1px solid var(--color-border-subtle)',
+                      }}
+                    >
+                      <span style={{ fontSize: 10, color: 'var(--color-text-dim)' }}>
+                        {resolved.token ? resolved.token.slice(1) : `arg ${idx + 1}`}
+                      </span>
+                      <span
+                        className="font-mono"
+                        title={resolved.token ? `${resolved.token} = ${resolved.value}` : undefined}
+                        style={{
+                          fontSize: 11,
+                          color: 'var(--color-text-bright)',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {resolved.value}
+                      </span>
+                    </div>
+                  )
+                })}
+              </div>
+            )
+          })()
         ) : (
-          getVisibleNodeParams(actualParams).map(([key, val]) => (
-            <div key={key}>
-              <div style={{
-                fontSize: 8.5,
-                color: 'var(--color-text-dim)',
-                fontFamily: 'var(--font-mono)',
-                textTransform: 'uppercase',
-                marginBottom: 3,
-                fontWeight: 600,
-              }}>
-                {key}
+          getVisibleNodeParams(actualParams).map(([key, val]) => {
+            const rawStr = Array.isArray(val) ? val.join(', ') : String(val ?? '')
+            const resolved = resolveDisplayToken(rawStr)
+            return (
+              <div key={key}>
+                <div style={{
+                  fontSize: 9.5,
+                  color: 'var(--color-text-dim)',
+                  marginBottom: 3,
+                  fontWeight: 500,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                }}>
+                  <span>{key}</span>
+                  {resolved.token && (
+                    <span className="font-mono" style={{ fontSize: 9, color: 'var(--color-text-muted)' }}>
+                      {resolved.token}
+                    </span>
+                  )}
+                </div>
+                <div
+                  title={resolved.token ? `${resolved.token} = ${resolved.value}` : undefined}
+                  style={{
+                    background: 'var(--color-bg-input)',
+                    border: '1px solid var(--color-border)',
+                    borderRadius: 4,
+                    padding: '4px 8px',
+                    fontSize: 11,
+                    color: 'var(--color-text-bright)',
+                    fontFamily: 'var(--font-mono)',
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                  }}
+                >
+                  {resolved.value}
+                </div>
               </div>
-              <div style={{
-                background: 'var(--color-bg-input)',
-                border: '1px solid var(--color-border)',
-                borderRadius: 4,
-                padding: '4px 8px',
-                fontSize: 11,
-                color: 'var(--color-text-bright)',
-                fontFamily: 'var(--font-mono)',
-                whiteSpace: 'nowrap',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-              }}>
-                {Array.isArray(val) ? val.join(', ') : String(val ?? '')}
-              </div>
-            </div>
-          ))
+            )
+          })
         )}
 
         {/* Function sub-flow indicator */}
         {type === 'function' && (
           <div style={{
-            marginTop: 4,
-            padding: '5px 8px',
-            borderTop: '1px solid rgba(255,255,255,0.04)',
+            margin: '4px -12px -10px',
+            padding: '0 12px',
+            height: 24,
+            borderTop: '1px solid var(--color-border-subtle)',
             display: 'flex',
             alignItems: 'center',
-            gap: 6,
+            justifyContent: 'space-between',
+            fontSize: 10,
+            color: 'var(--color-text-muted)',
           }}>
-            <div style={{
-              width: 5, height: 5, borderRadius: '50%',
-              background: hasSubFlow ? '#2fd18b' : '#333',
-              boxShadow: hasSubFlow ? '0 0 6px #2fd18b' : 'none',
-            }} />
-            <span style={{
-              fontSize: 8.5,
-              color: hasSubFlow ? '#a5b3cd' : '#546484',
-              fontStyle: 'italic',
-            }}>
-              {hasSubFlow ? 'Sub-flow defined' : 'Double-click to edit sub-flow'}
-            </span>
+            <span>{hasSubFlow ? 'Defined' : 'Empty'}</span>
+            <span>Double-click to edit</span>
           </div>
         )}
 

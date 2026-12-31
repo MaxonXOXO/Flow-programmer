@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState } from 'react'
+import React from 'react'
 import { useSettingsStore } from '@/store/useSettingsStore'
 
 interface SettingsCardProps {
@@ -26,7 +26,6 @@ export default function SettingsCard({
   children,
   style,
 }: SettingsCardProps) {
-  const [isHovered, setIsHovered] = useState(false)
   const searchQuery = useSettingsStore((s) => s.searchQuery)
 
   const trimmedQuery = searchQuery.trim().toLowerCase()
@@ -40,61 +39,49 @@ export default function SettingsCard({
   return (
     <div
       data-settings-card="true"
-      onMouseEnter={() => !disabled && setIsHovered(true)}
-      onMouseLeave={() => !disabled && setIsHovered(false)}
       style={{
         position: 'relative',
-        background: disabled
-          ? 'var(--color-bg-subtle)'
-          : isHovered
-          ? 'var(--color-bg-hover)'
-          : 'var(--color-bg-elevated)',
-        border: disabled
-          ? '1px dashed var(--color-border)'
-          : isHovered
-          ? '1px solid rgba(95, 163, 255, 0.35)'
-          : '1px solid var(--color-border)',
-        borderRadius: 8,
-        padding: '14px 16px',
+        background: disabled ? 'var(--color-bg-subtle)' : 'transparent',
+        border: 'none',
+        borderRadius: 0,
+        padding: '11px 14px',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
         gap: 16,
         opacity: disabled ? 0.5 : 1,
         pointerEvents: disabled ? 'none' : 'auto',
-        transform: isHovered && !disabled ? 'translateY(-1px)' : 'none',
-        boxShadow: isHovered && !disabled
-          ? '0 6px 16px var(--color-shadow)'
-          : '0 2px 6px var(--color-shadow)',
-        transition: 'all 0.15s cubic-bezier(0.16, 1, 0.3, 1)',
         ...style,
       }}
     >
-      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, flex: 1, minWidth: 0 }}>
+      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, flex: 1, minWidth: 0 }}>
         {icon && (
-          <div style={{
-            color: disabled ? 'var(--color-text-dim)' : 'var(--color-accent-blue)',
-            marginTop: 2,
-            display: 'flex',
-            alignItems: 'center',
-            flexShrink: 0,
-          }}>
+          <div
+            style={{
+              color: 'var(--color-text-dim)',
+              marginTop: 2,
+              display: 'flex',
+              alignItems: 'center',
+              flexShrink: 0,
+            }}
+          >
             {icon}
           </div>
         )}
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
             {title && (
-              <span style={{
-                fontSize: 12,
-                fontWeight: 650,
-                color: disabled ? 'var(--color-text-dim)' : 'var(--color-text-bright)',
-              }}>
+              <span
+                style={{
+                  fontSize: 12,
+                  fontWeight: 500,
+                  color: disabled ? 'var(--color-text-dim)' : 'var(--color-text-bright)',
+                }}
+              >
                 {title}
               </span>
             )}
 
-            {/* Modified Dot Indicator */}
             {isModified && !disabled && (
               <span
                 title="Modified from default preference"
@@ -102,48 +89,56 @@ export default function SettingsCard({
                   width: 5,
                   height: 5,
                   borderRadius: '50%',
-                  background: '#60a5fa',
+                  background: 'var(--color-accent)',
                   display: 'inline-block',
                 }}
               />
             )}
 
-            {/* Requires Restart Badge */}
             {requiresRestart && (
-              <span style={{
-                fontSize: 8.5,
-                fontWeight: 750,
-                color: '#ffb13d',
-                background: 'rgba(255, 177, 61, 0.12)',
-                border: '1px solid rgba(255, 177, 61, 0.3)',
-                padding: '1px 6px',
-                borderRadius: 4,
-                textTransform: 'uppercase',
-                fontFamily: 'var(--font-mono)',
-              }}>
-                Requires Restart
+              <span
+                style={{
+                  fontSize: 10,
+                  fontWeight: 500,
+                  color: 'var(--color-warning)',
+                  background: 'var(--color-warning-bg)',
+                  border: '1px solid var(--color-warning-border)',
+                  padding: '0 6px',
+                  borderRadius: 4,
+                  lineHeight: '16px',
+                }}
+              >
+                Requires restart
               </span>
             )}
 
-            {/* Status / Coming Soon Badge */}
             {badge && (
-              <span style={{
-                fontSize: 8.5,
-                fontWeight: 700,
-                color: disabled ? 'var(--color-text-dim)' : 'var(--color-text-bright)',
-                background: disabled ? 'rgba(255, 255, 255, 0.04)' : 'rgba(255, 255, 255, 0.08)',
-                border: '1px solid rgba(255, 255, 255, 0.08)',
-                padding: '1px 6px',
-                borderRadius: 4,
-                textTransform: 'uppercase',
-                fontFamily: 'var(--font-mono)',
-              }}>
+              <span
+                className="font-mono"
+                style={{
+                  fontSize: 10,
+                  fontWeight: 500,
+                  color: 'var(--color-text-dim)',
+                  background: 'var(--color-bg-subtle)',
+                  border: '1px solid var(--color-border)',
+                  padding: '0 6px',
+                  borderRadius: 4,
+                  lineHeight: '16px',
+                }}
+              >
                 {badge}
               </span>
             )}
           </div>
           {description && (
-            <p style={{ fontSize: 10.5, color: 'var(--color-text-dim)', marginTop: 3, margin: 0, lineHeight: 1.35 }}>
+            <p
+              style={{
+                fontSize: 11,
+                color: 'var(--color-text-dim)',
+                margin: '2px 0 0',
+                lineHeight: 1.4,
+              }}
+            >
               {description}
             </p>
           )}

@@ -47,7 +47,7 @@ export default function WorkspaceTabBar() {
   return (
     <div
       style={{
-        height: 35,
+        height: 34,
         boxSizing: 'border-box',
         background: 'var(--color-bg-header)',
         borderBottom: '1px solid var(--color-border)',
@@ -75,7 +75,7 @@ export default function WorkspaceTabBar() {
                 display: 'flex',
                 alignItems: 'center',
                 gap: 7,
-                height: 35,
+                height: 34,
                 boxSizing: 'border-box',
                 padding: '0 12px',
                 background: isActive ? 'var(--color-bg-base)' : 'transparent',

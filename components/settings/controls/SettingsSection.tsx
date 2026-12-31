@@ -21,36 +21,40 @@ export default function SettingsSection({
   return (
     <div
       className={searchQuery.trim() ? 'settings-section-searching' : undefined}
-      style={{ marginBottom: 32 }}
+      style={{ marginBottom: 26 }}
     >
       {/* Section Header */}
-      <div style={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        marginBottom: 12,
-        paddingBottom: 8,
-        borderBottom: '1px solid var(--color-border)',
-      }}>
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'flex-end',
+          justifyContent: 'space-between',
+          gap: 12,
+          marginBottom: 8,
+          padding: '0 2px',
+        }}
+      >
         <div>
-          <h3 style={{
-            fontSize: 13.5,
-            fontWeight: 800,
-            color: 'var(--color-text-bright)',
-            letterSpacing: '0.6px',
-            textTransform: 'uppercase',
-            margin: 0,
-          }}>
+          <h3
+            style={{
+              fontSize: 12.5,
+              fontWeight: 600,
+              color: 'var(--color-text-bright)',
+              letterSpacing: '-0.01em',
+              margin: 0,
+            }}
+          >
             {title}
           </h3>
           {description && (
-            <p style={{
-              fontSize: 11,
-              color: 'var(--color-text-dim)',
-              marginTop: 4,
-              margin: 0,
-              lineHeight: 1.4,
-            }}>
+            <p
+              style={{
+                fontSize: 11,
+                color: 'var(--color-text-dim)',
+                margin: '2px 0 0',
+                lineHeight: 1.4,
+              }}
+            >
               {description}
             </p>
           )}
@@ -58,8 +62,18 @@ export default function SettingsSection({
         {action && <div>{action}</div>}
       </div>
 
-      {/* Cards container with 10px breathing room */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      {/* Grouped hairline-separated rows */}
+      <div
+        className="settings-row-group"
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          border: '1px solid var(--color-border)',
+          borderRadius: 7,
+          background: 'var(--color-bg-panel)',
+          overflow: 'hidden',
+        }}
+      >
         {children}
       </div>
     </div>

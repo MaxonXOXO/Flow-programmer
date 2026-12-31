@@ -24,6 +24,11 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   ArrowLeftRight,
+  ChevronDown,
+  ChevronRight,
+  ShieldCheck,
+  Upload,
+  Terminal,
 } from 'lucide-react'
 
 import { getBoard } from '@/lib/registry/boards'
@@ -68,13 +73,23 @@ export default function CodePanel({ onClose }: { onClose?: () => void }) {
   const [reverseDiagnostics, setReverseDiagnostics] = useState<CompilerDiagnostic[]>([])
   const [syncBanner, setSyncBanner] = useState<{ text: string; isError: boolean } | null>(null)
   const [showFileTree, setShowFileTree] = useState(true)
+  const [showManifestFiles, setShowManifestFiles] = useState(false)
   const [generatedSketch, setGeneratedSketch] = useState<{ main: string; files: Record<string, string> }>({
     main: '',
     files: {},
   })
   const [activeTab, setActiveTab] = useState<string>('ino')
-  const [bottomTab, setBottomTab] = useState<'diagnostics' | 'dependencies'>('diagnostics')
+  const [bottomTab, setBottomTab] = useState<'diagnostics' | 'dependencies' | 'build'>('diagnostics')
   const [copied, setCopied] = useState(false)
+  const [verifying, setVerifying] = useState(false)
+  const [flashing, setFlashing] = useState(false)
+  const [ports, setPorts] = useState<Array<{ address: string; protocol: string; boardName?: string; fqbn?: string }>>([])
+  const [selectedPort, setSelectedPort] = useState<string>('')
+  const [buildOutput, setBuildOutput] = useState<{
+    status: 'ok' | 'error' | 'unavailable'
+    title: string
+    output: string
+  } | null>(null)
   const themePref = useSettingsStore((s) => s.settings.appearance.theme)
   const isLightTheme =
     themePref === 'light' ||
@@ -331,31 +346,191 @@ export default function CodePanel({ onClose }: { onClose?: () => void }) {
 
   const isSyncEnabled = Boolean(generatedSketch.main.trim() && boardId && targetId)
 
+  const resolveTargetFqbn = (): string => {
+    const yaml = manifestFiles['sketch.yaml']
+    if (yaml) {
+      const match = yaml.match(/default_fqbn:\s*([^\s]+)/)
+      if (match?.[1]) return match[1].trim()
+    }
+    const fallbacks: Record<string, string> = {
+      arduino_uno: 'arduino:avr:uno',
+      arduino_mega: 'arduino:avr:mega',
+      esp32: 'esp32:esp32:esp32',
+      nodemcu_v2: 'esp8266:esp8266:nodemcuv2',
+    }
+    return fallbacks[boardId] || 'arduino:avr:uno'
+  }
+
+  const refreshPorts = useCallback(async () => {
+    try {
+      const res = await fetch('/api/upload')
+      const data = await res.json()
+      if (!data.available) {
+        setBuildOutput({
+          status: 'unavailable',
+          title: 'arduino-cli unavailable',
+          output: data.reason || 'Install arduino-cli on the host machine to detect ports and flash hardware.',
+        })
+        setBottomTab('build')
+        return []
+      }
+      const detected = Array.isArray(data.ports) ? data.ports : []
+      setPorts(detected)
+      if (detected.length > 0 && !detected.some((p: any) => p.address === selectedPort)) {
+        setSelectedPort(detected[0].address)
+      }
+      return detected
+    } catch (err: any) {
+      setBuildOutput({
+        status: 'error',
+        title: 'Port scan failed',
+        output: err?.message || String(err),
+      })
+      setBottomTab('build')
+      return []
+    }
+  }, [selectedPort])
+
+  const handleVerify = async () => {
+    if (!generatedSketch.main.trim() || verifying) return
+    setVerifying(true)
+    setBottomTab('build')
+    setBuildOutput({ status: 'ok', title: 'Verifying...', output: `Running arduino-cli compile for ${resolveTargetFqbn()}...` })
+    try {
+      const res = await fetch('/api/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fqbn: resolveTargetFqbn(),
+          sketch: generatedSketch.main,
+          files: generatedSketch.files,
+          sketchYaml: manifestFiles['sketch.yaml'],
+        }),
+      })
+      const data = await res.json()
+      if (!data.available) {
+        setBuildOutput({
+          status: 'unavailable',
+          title: 'arduino-cli unavailable',
+          output: data.reason || 'Install arduino-cli locally or configure ARDUINO_VERIFY_WORKER_URL.',
+        })
+      } else {
+        const combined = [data.stdout, data.stderr].filter(Boolean).join('\n').trim()
+        setBuildOutput({
+          status: data.success ? 'ok' : 'error',
+          title: data.success ? 'Verify succeeded' : 'Verify failed',
+          output: combined || (data.success ? 'Compilation finished with no errors.' : 'Compilation failed.'),
+        })
+      }
+    } catch (err: any) {
+      setBuildOutput({
+        status: 'error',
+        title: 'Verify request failed',
+        output: err?.message || String(err),
+      })
+    } finally {
+      setVerifying(false)
+    }
+  }
+
+  const handleFlash = async () => {
+    if (!generatedSketch.main.trim() || flashing) return
+    let portToUse = selectedPort
+    if (!portToUse) {
+      const detected = await refreshPorts()
+      if (detected.length === 0) {
+        setBuildOutput((prev) =>
+          prev?.status === 'unavailable'
+            ? prev
+            : {
+                status: 'error',
+                title: 'No serial port selected',
+                output: 'Connect a board via USB and click Flash again to upload.',
+              }
+        )
+        setBottomTab('build')
+        return
+      }
+      portToUse = detected[0].address
+    }
+
+    setFlashing(true)
+    setBottomTab('build')
+    setBuildOutput({
+      status: 'ok',
+      title: `Flashing ${portToUse}...`,
+      output: `Uploading ${resolveTargetFqbn()} to ${portToUse}...`,
+    })
+    try {
+      const res = await fetch('/api/upload', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fqbn: resolveTargetFqbn(),
+          port: portToUse,
+          sketch: generatedSketch.main,
+          files: generatedSketch.files,
+          sketchYaml: manifestFiles['sketch.yaml'],
+        }),
+      })
+      const data = await res.json()
+      if (!data.available) {
+        setBuildOutput({
+          status: 'unavailable',
+          title: 'arduino-cli unavailable',
+          output: data.reason || 'Install arduino-cli on the host machine to upload firmware.',
+        })
+      } else {
+        const combined = [data.stdout, data.stderr].filter(Boolean).join('\n').trim()
+        setBuildOutput({
+          status: data.success ? 'ok' : 'error',
+          title: data.success ? `Flashed ${portToUse}` : 'Flash failed',
+          output: combined || (data.success ? 'Upload complete.' : 'Upload failed.'),
+        })
+      }
+    } catch (err: any) {
+      setBuildOutput({
+        status: 'error',
+        title: 'Flash request failed',
+        output: err?.message || String(err),
+      })
+    } finally {
+      setFlashing(false)
+    }
+  }
+
   const editorTabs = [
     {
       key: 'ino',
       label: 'sketch.ino',
-      icon: <FileCode className="w-3.5 h-3.5 text-[#3d8bff]" />,
+      icon: <FileCode className="w-3.5 h-3.5" style={{ color: activeTab === 'ino' ? 'var(--color-accent)' : 'var(--color-text-dim)' }} />,
     },
-    ...Object.keys(generatedSketch.files).map((fileName) => ({
-      key: `fn:${fileName}`,
-      label: fileName,
-      icon: <FileCode className="w-3.5 h-3.5 text-[#a5b3cd]" />,
-    })),
-    ...Object.keys(manifestFiles).map((fileName) => ({
-      key: `manifest:${fileName}`,
-      label: fileName,
-      icon: <Package className="w-3.5 h-3.5 text-[#c084fc]" />,
-    })),
+    ...Object.keys(generatedSketch.files).map((fileName) => {
+      const tabKey = `fn:${fileName}`
+      return {
+        key: tabKey,
+        label: fileName,
+        icon: <FileCode className="w-3.5 h-3.5" style={{ color: activeTab === tabKey ? 'var(--color-accent)' : 'var(--color-text-dim)' }} />,
+      }
+    }),
+    ...(activeTab.startsWith('manifest:') && manifestFiles[activeTab.slice(9)]
+      ? [
+          {
+            key: activeTab,
+            label: activeTab.slice(9),
+            icon: <Package className="w-3.5 h-3.5" style={{ color: 'var(--color-accent)' }} />,
+          },
+        ]
+      : []),
     {
       key: 'json',
       label: 'diagram.json',
-      icon: <FileJson className="w-3.5 h-3.5 text-[#e67e22]" />,
+      icon: <FileJson className="w-3.5 h-3.5" style={{ color: activeTab === 'json' ? 'var(--color-accent)' : 'var(--color-text-dim)' }} />,
     },
     {
       key: 'md',
       label: 'wiring.md',
-      icon: <FileText className="w-3.5 h-3.5 text-[#2ecc71]" />,
+      icon: <FileText className="w-3.5 h-3.5" style={{ color: activeTab === 'md' ? 'var(--color-accent)' : 'var(--color-text-dim)' }} />,
     },
   ]
 
@@ -409,10 +584,10 @@ export default function CodePanel({ onClose }: { onClose?: () => void }) {
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
           {syncBanner && (
             <span
+              className="font-mono"
               style={{
-                fontSize: 10,
-                color: syncBanner.isError ? '#ef5f5f' : '#45b872',
-                fontFamily: 'monospace',
+                fontSize: 10.5,
+                color: syncBanner.isError ? 'var(--color-danger)' : 'var(--color-success)',
                 marginRight: 4,
                 whiteSpace: 'nowrap',
               }}
@@ -421,52 +596,105 @@ export default function CodePanel({ onClose }: { onClose?: () => void }) {
             </span>
           )}
           <button
-            onClick={handleSyncToCanvas}
-            disabled={!isSyncEnabled}
-            title="Sync to Canvas — Parse C++ into canonical IR and update Flow & Schema canvases"
-            aria-label="Sync to Canvas"
+            type="button"
+            onClick={handleVerify}
+            disabled={!generatedSketch.main.trim() || verifying}
+            title="Verify sketch with arduino-cli"
+            aria-label="Verify sketch"
+            className="ui-topbar-btn"
             style={{
-              background: '#16a34a',
-              border: 'none',
-              color: '#ffffff',
-              fontSize: 11,
+              height: 26,
               width: isCompactToolbar ? 26 : undefined,
-              height: isCompactToolbar ? 26 : undefined,
-              padding: isCompactToolbar ? 0 : '4px 9px',
-              borderRadius: 4,
-              cursor: isSyncEnabled ? 'pointer' : 'not-allowed',
-              opacity: isSyncEnabled ? 1 : 0.45,
-              display: 'flex',
-              alignItems: 'center',
+              padding: isCompactToolbar ? 0 : '0 8px',
               justifyContent: 'center',
-              gap: 4,
-              fontWeight: 600,
-              whiteSpace: 'nowrap',
+              borderColor: 'var(--color-border)',
+              opacity: !generatedSketch.main.trim() || verifying ? 0.5 : 1,
+              cursor: !generatedSketch.main.trim() || verifying ? 'not-allowed' : 'pointer',
               flexShrink: 0,
             }}
           >
-            <ArrowLeftRight className="w-3 h-3" />
-            {!isCompactToolbar && 'Sync to Canvas'}
+            <ShieldCheck className="w-3 h-3" style={{ color: 'var(--color-text-dim)' }} />
+            {!isCompactToolbar && (verifying ? 'Verifying...' : 'Verify')}
+          </button>
+          {ports.length > 0 && !isCompactToolbar && (
+            <select
+              value={selectedPort}
+              onChange={(e) => setSelectedPort(e.target.value)}
+              aria-label="Serial port"
+              className="font-mono"
+              style={{
+                height: 26,
+                background: 'var(--color-bg-input)',
+                border: '1px solid var(--color-border)',
+                borderRadius: 5,
+                color: 'var(--color-text-bright)',
+                fontSize: 11,
+                padding: '0 6px',
+                maxWidth: 130,
+              }}
+            >
+              {ports.map((p) => (
+                <option key={p.address} value={p.address}>
+                  {p.address}{p.boardName ? ` (${p.boardName})` : ''}
+                </option>
+              ))}
+            </select>
+          )}
+          <button
+            type="button"
+            onClick={handleFlash}
+            disabled={!generatedSketch.main.trim() || flashing}
+            title="Upload firmware to connected board"
+            aria-label="Flash firmware"
+            className="ui-topbar-btn"
+            style={{
+              height: 26,
+              width: isCompactToolbar ? 26 : undefined,
+              padding: isCompactToolbar ? 0 : '0 8px',
+              justifyContent: 'center',
+              borderColor: 'var(--color-border)',
+              opacity: !generatedSketch.main.trim() || flashing ? 0.5 : 1,
+              cursor: !generatedSketch.main.trim() || flashing ? 'not-allowed' : 'pointer',
+              flexShrink: 0,
+            }}
+          >
+            <Upload className="w-3 h-3" style={{ color: 'var(--color-accent)' }} />
+            {!isCompactToolbar && (flashing ? 'Flashing...' : 'Flash')}
           </button>
           <button
+            type="button"
+            onClick={handleSyncToCanvas}
+            disabled={!isSyncEnabled}
+            title="Sync to canvas (parse C++ back into Flow & Schema)"
+            aria-label="Sync to canvas"
+            className="ui-topbar-btn"
+            style={{
+              height: 26,
+              width: isCompactToolbar ? 26 : undefined,
+              padding: isCompactToolbar ? 0 : '0 9px',
+              justifyContent: 'center',
+              borderColor: 'var(--color-border)',
+              cursor: isSyncEnabled ? 'pointer' : 'not-allowed',
+              opacity: isSyncEnabled ? 1 : 0.45,
+              flexShrink: 0,
+            }}
+          >
+            <ArrowLeftRight className="w-3 h-3" style={{ color: 'var(--color-text-dim)' }} />
+            {!isCompactToolbar && 'Sync to canvas'}
+          </button>
+          <button
+            type="button"
             onClick={handleCopyToClipboard}
             title={copied ? 'Copied' : 'Copy'}
             aria-label={copied ? 'Copied' : 'Copy'}
+            className="ui-topbar-btn"
             style={{
-              background: 'transparent',
-              border: '1px solid var(--color-border)',
-              color: copied ? '#45b872' : 'var(--color-text-normal)',
-              fontSize: 11,
+              height: 26,
               width: isCompactToolbar ? 26 : undefined,
-              height: isCompactToolbar ? 26 : undefined,
-              padding: isCompactToolbar ? 0 : '4px 8px',
-              borderRadius: 4,
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
+              padding: isCompactToolbar ? 0 : '0 8px',
               justifyContent: 'center',
-              gap: 4,
-              whiteSpace: 'nowrap',
+              borderColor: 'var(--color-border)',
+              color: copied ? 'var(--color-success)' : undefined,
               flexShrink: 0,
             }}
           >
@@ -474,44 +702,39 @@ export default function CodePanel({ onClose }: { onClose?: () => void }) {
             {!isCompactToolbar && (copied ? 'Copied' : 'Copy')}
           </button>
           <button
+            type="button"
             onClick={handleExport}
-            title="Download File"
-            aria-label="Download File"
+            title="Download file"
+            aria-label="Download file"
             style={{
               background: 'var(--color-accent)',
               border: 'none',
-              color: '#151515',
-              fontSize: 11,
+              color: '#ffffff',
+              fontSize: 11.5,
               width: isCompactToolbar ? 26 : undefined,
-              height: isCompactToolbar ? 26 : undefined,
-              padding: isCompactToolbar ? 0 : '4px 10px',
-              borderRadius: 4,
+              height: 26,
+              padding: isCompactToolbar ? 0 : '0 10px',
+              borderRadius: 5,
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              gap: 4,
-              fontWeight: 700,
+              gap: 5,
+              fontWeight: 600,
               whiteSpace: 'nowrap',
               flexShrink: 0,
             }}
           >
-            <Download className="w-3 h-3 stroke-[2.5]" />
-            {!isCompactToolbar && 'Download File'}
+            <Download className="w-3 h-3" />
+            {!isCompactToolbar && 'Download'}
           </button>
           {onClose && (
             <button
+              type="button"
               onClick={onClose}
-              style={{
-                background: 'transparent',
-                border: 'none',
-                color: 'var(--color-text-dim)',
-                fontSize: 11,
-                cursor: 'pointer',
-                padding: 4,
-              }}
-              onMouseEnter={(e) => (e.currentTarget.style.color = '#fff')}
-              onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--color-text-dim)')}
+              aria-label="Close code panel"
+              className="ui-icon-btn"
+              style={{ padding: 4 }}
             >
               <X className="w-4 h-4" />
             </button>
@@ -537,14 +760,13 @@ export default function CodePanel({ onClose }: { onClose?: () => void }) {
           >
             <div
               style={{
-                padding: '6px 12px',
-                fontSize: 9,
-                fontWeight: 700,
+                padding: '8px 12px 6px',
+                fontSize: 11,
+                fontWeight: 600,
                 color: 'var(--color-text-dim)',
-                letterSpacing: '0.8px',
               }}
             >
-              PROJECT WORKSPACE
+              Files
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', padding: '0 4px', gap: 1 }}>
@@ -554,109 +776,66 @@ export default function CodePanel({ onClose }: { onClose?: () => void }) {
                   alignItems: 'center',
                   gap: 6,
                   padding: '5px 8px',
-                  fontSize: 11,
+                  fontSize: 11.5,
                   color: 'var(--color-text-normal)',
-                  fontWeight: 600,
+                  fontWeight: 500,
                 }}
               >
-                <Folder className="w-3.5 h-3.5 text-[#e67e22] fill-current" /> src
+                <Folder className="w-3.5 h-3.5" style={{ color: 'var(--color-text-dim)' }} /> src
               </div>
 
               <button
+                type="button"
                 onClick={() => setActiveTab('ino')}
+                className={activeTab !== 'ino' ? 'ui-hover-surface' : undefined}
                 style={{
                   display: 'flex',
                   alignItems: 'center',
                   gap: 6,
-                  padding: '5px 8px 5px 20px',
+                  padding: '5px 8px 5px 22px',
                   background: activeTab === 'ino' ? 'var(--color-bg-hover)' : 'transparent',
                   border: 'none',
                   borderRadius: 4,
                   width: '100%',
                   textAlign: 'left',
                   fontSize: 11,
-                  fontFamily: 'monospace',
+                  fontFamily: 'var(--font-mono)',
                   color: activeTab === 'ino' ? 'var(--color-text-bright)' : 'var(--color-text-normal)',
                   cursor: 'pointer',
                 }}
               >
-                <FileCode className="w-3.5 h-3.5 text-[#3d8bff]" /> sketch.ino
+                <FileCode className="w-3.5 h-3.5 shrink-0" style={{ color: activeTab === 'ino' ? 'var(--color-accent)' : 'var(--color-text-dim)' }} /> sketch.ino
               </button>
 
               {Object.keys(generatedSketch.files).map((fileName) => {
                 const tabKey = `fn:${fileName}`
+                const isActive = activeTab === tabKey
                 return (
                   <button
+                    type="button"
                     key={fileName}
                     onClick={() => setActiveTab(tabKey)}
+                    className={!isActive ? 'ui-hover-surface' : undefined}
                     style={{
                       display: 'flex',
                       alignItems: 'center',
                       gap: 6,
-                      padding: '5px 8px 5px 20px',
-                      background: activeTab === tabKey ? 'var(--color-bg-hover)' : 'transparent',
+                      padding: '5px 8px 5px 22px',
+                      background: isActive ? 'var(--color-bg-hover)' : 'transparent',
                       border: 'none',
                       borderRadius: 4,
                       width: '100%',
                       textAlign: 'left',
                       fontSize: 11,
-                      fontFamily: 'monospace',
-                      color: activeTab === tabKey ? 'var(--color-text-bright)' : 'var(--color-text-normal)',
+                      fontFamily: 'var(--font-mono)',
+                      color: isActive ? 'var(--color-text-bright)' : 'var(--color-text-normal)',
                       cursor: 'pointer',
                     }}
                   >
-                    <FileCode className="w-3.5 h-3.5 text-[#a5b3cd]" /> {fileName}
+                    <FileCode className="w-3.5 h-3.5 shrink-0" style={{ color: isActive ? 'var(--color-accent)' : 'var(--color-text-dim)' }} /> {fileName}
                   </button>
                 )
               })}
-
-              {Object.keys(manifestFiles).length > 0 && (
-                <>
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 6,
-                      padding: '8px 8px 4px',
-                      fontSize: 11,
-                      color: 'var(--color-text-normal)',
-                      fontWeight: 600,
-                    }}
-                  >
-                    <Folder className="w-3.5 h-3.5 text-[#a855f7] fill-current" /> build manifest
-                  </div>
-                  {Object.keys(manifestFiles).map((fileName) => {
-                    const tabKey = `manifest:${fileName}`
-                    return (
-                      <button
-                        key={fileName}
-                        onClick={() => setActiveTab(tabKey)}
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 6,
-                          padding: '5px 8px 5px 20px',
-                          background: activeTab === tabKey ? 'var(--color-bg-hover)' : 'transparent',
-                          border: 'none',
-                          borderRadius: 4,
-                          width: '100%',
-                          textAlign: 'left',
-                          fontSize: 11,
-                          fontFamily: 'monospace',
-                          color:
-                            activeTab === tabKey ? 'var(--color-text-bright)' : 'var(--color-text-normal)',
-                          cursor: 'pointer',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          whiteSpace: 'nowrap',
-                        }}
-                      >
-                        <Package className="w-3.5 h-3.5 text-[#c084fc] shrink-0" /> {fileName}
-                      </button>
-                    )
-                  })}
-                </>
-              )}
 
               <div
                 style={{
@@ -664,55 +843,131 @@ export default function CodePanel({ onClose }: { onClose?: () => void }) {
                   alignItems: 'center',
                   gap: 6,
                   padding: '8px 8px 4px',
-                  fontSize: 11,
+                  fontSize: 11.5,
                   color: 'var(--color-text-normal)',
-                  fontWeight: 600,
+                  fontWeight: 500,
                 }}
               >
-                <Folder className="w-3.5 h-3.5 text-[#2ecc71] fill-current" /> docs
+                <Folder className="w-3.5 h-3.5" style={{ color: 'var(--color-text-dim)' }} /> docs
               </div>
 
               <button
+                type="button"
                 onClick={() => setActiveTab('json')}
+                className={activeTab !== 'json' ? 'ui-hover-surface' : undefined}
                 style={{
                   display: 'flex',
                   alignItems: 'center',
                   gap: 6,
-                  padding: '5px 8px 5px 20px',
+                  padding: '5px 8px 5px 22px',
                   background: activeTab === 'json' ? 'var(--color-bg-hover)' : 'transparent',
                   border: 'none',
                   borderRadius: 4,
                   width: '100%',
                   textAlign: 'left',
                   fontSize: 11,
-                  fontFamily: 'monospace',
+                  fontFamily: 'var(--font-mono)',
                   color: activeTab === 'json' ? 'var(--color-text-bright)' : 'var(--color-text-normal)',
                   cursor: 'pointer',
                 }}
               >
-                <FileJson className="w-3.5 h-3.5 text-[#e67e22]" /> diagram.json
+                <FileJson className="w-3.5 h-3.5 shrink-0" style={{ color: activeTab === 'json' ? 'var(--color-accent)' : 'var(--color-text-dim)' }} /> diagram.json
               </button>
 
               <button
+                type="button"
                 onClick={() => setActiveTab('md')}
+                className={activeTab !== 'md' ? 'ui-hover-surface' : undefined}
                 style={{
                   display: 'flex',
                   alignItems: 'center',
                   gap: 6,
-                  padding: '5px 8px 5px 20px',
+                  padding: '5px 8px 5px 22px',
                   background: activeTab === 'md' ? 'var(--color-bg-hover)' : 'transparent',
                   border: 'none',
                   borderRadius: 4,
                   width: '100%',
                   textAlign: 'left',
                   fontSize: 11,
-                  fontFamily: 'monospace',
+                  fontFamily: 'var(--font-mono)',
                   color: activeTab === 'md' ? 'var(--color-text-bright)' : 'var(--color-text-normal)',
                   cursor: 'pointer',
                 }}
               >
-                <FileText className="w-3.5 h-3.5 text-[#2ecc71]" /> wiring.md
+                <FileText className="w-3.5 h-3.5 shrink-0" style={{ color: activeTab === 'md' ? 'var(--color-accent)' : 'var(--color-text-dim)' }} /> wiring.md
               </button>
+
+              {Object.keys(manifestFiles).length > 0 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setShowManifestFiles((v) => !v)}
+                    className="ui-hover-surface"
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 4,
+                      padding: '7px 8px 5px',
+                      marginTop: 4,
+                      borderTop: '1px solid var(--color-border-subtle)',
+                      background: 'transparent',
+                      borderLeft: 'none',
+                      borderRight: 'none',
+                      borderBottom: 'none',
+                      borderRadius: 0,
+                      width: '100%',
+                      fontSize: 11,
+                      color: 'var(--color-text-dim)',
+                      fontWeight: 500,
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                    }}
+                  >
+                    {showManifestFiles ? (
+                      <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+                    ) : (
+                      <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                    )}
+                    <span style={{ flex: 1 }}>Build manifest</span>
+                    <span className="font-mono tabular-nums" style={{ fontSize: 10, color: 'var(--color-text-muted)' }}>
+                      {Object.keys(manifestFiles).length}
+                    </span>
+                  </button>
+                  {showManifestFiles &&
+                    Object.keys(manifestFiles).map((fileName) => {
+                      const tabKey = `manifest:${fileName}`
+                      const isActive = activeTab === tabKey
+                      return (
+                        <button
+                          type="button"
+                          key={fileName}
+                          onClick={() => setActiveTab(tabKey)}
+                          className={!isActive ? 'ui-hover-surface' : undefined}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 6,
+                            padding: '5px 8px 5px 22px',
+                            background: isActive ? 'var(--color-bg-hover)' : 'transparent',
+                            border: 'none',
+                            borderRadius: 4,
+                            width: '100%',
+                            textAlign: 'left',
+                            fontSize: 11,
+                            fontFamily: 'var(--font-mono)',
+                            color: isActive ? 'var(--color-text-bright)' : 'var(--color-text-normal)',
+                            cursor: 'pointer',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          <Package className="w-3.5 h-3.5 shrink-0" style={{ color: isActive ? 'var(--color-accent)' : 'var(--color-text-dim)' }} /> {fileName}
+                        </button>
+                      )
+                    })}
+                </>
+              )}
             </div>
           </div>
           )}
@@ -884,85 +1139,116 @@ export default function CodePanel({ onClose }: { onClose?: () => void }) {
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                   <button
+                    type="button"
                     onClick={() => setBottomTab('diagnostics')}
                     style={{
                       display: 'flex',
                       alignItems: 'center',
                       gap: 5,
-                      padding: '4px 10px',
-                      background: bottomTab === 'diagnostics' ? 'var(--color-bg-hover)' : 'transparent',
+                      height: 30,
+                      padding: '0 10px',
+                      background: 'transparent',
                       border: 'none',
                       borderBottom:
                         bottomTab === 'diagnostics' ? '2px solid var(--color-accent)' : '2px solid transparent',
                       color:
                         bottomTab === 'diagnostics' ? 'var(--color-text-bright)' : 'var(--color-text-dim)',
                       cursor: 'pointer',
-                      fontSize: 10.5,
-                      fontWeight: 600,
+                      fontSize: 11,
+                      fontWeight: 500,
                     }}
                   >
-                    <AlertCircle className="w-3.5 h-3.5" style={{ color: errorCount > 0 ? '#ef5f5f' : '#45b872' }} />
+                    <AlertCircle className="w-3.5 h-3.5" style={{ color: errorCount > 0 ? 'var(--color-danger)' : 'var(--color-text-dim)' }} />
                     Diagnostics ({diagnostics.length})
                     {errorCount > 0 && (
-                      <span style={{ color: '#ef5f5f', fontSize: 9.5 }}>· {errorCount} err</span>
+                      <span className="font-mono tabular-nums" style={{ color: 'var(--color-danger)', fontSize: 10 }}>
+                        {errorCount} err
+                      </span>
                     )}
                     {warningCount > 0 && (
-                      <span style={{ color: '#f59e0b', fontSize: 9.5 }}>· {warningCount} warn</span>
+                      <span className="font-mono tabular-nums" style={{ color: 'var(--color-warning)', fontSize: 10 }}>
+                        {warningCount} warn
+                      </span>
                     )}
                   </button>
 
                   <button
+                    type="button"
                     onClick={() => setBottomTab('dependencies')}
                     style={{
                       display: 'flex',
                       alignItems: 'center',
                       gap: 5,
-                      padding: '4px 10px',
-                      background: bottomTab === 'dependencies' ? 'var(--color-bg-hover)' : 'transparent',
+                      height: 30,
+                      padding: '0 10px',
+                      background: 'transparent',
                       border: 'none',
                       borderBottom:
                         bottomTab === 'dependencies' ? '2px solid var(--color-accent)' : '2px solid transparent',
                       color:
                         bottomTab === 'dependencies' ? 'var(--color-text-bright)' : 'var(--color-text-dim)',
                       cursor: 'pointer',
-                      fontSize: 10.5,
-                      fontWeight: 600,
+                      fontSize: 11,
+                      fontWeight: 500,
                     }}
                   >
-                    <Package className="w-3.5 h-3.5 text-[#c084fc]" />
-                    Dependencies & Manifest
+                    <Package className="w-3.5 h-3.5" style={{ color: 'var(--color-text-dim)' }} />
+                    Dependencies
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setBottomTab('build')}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 5,
+                      height: 30,
+                      padding: '0 10px',
+                      background: 'transparent',
+                      border: 'none',
+                      borderBottom:
+                        bottomTab === 'build' ? '2px solid var(--color-accent)' : '2px solid transparent',
+                      color:
+                        bottomTab === 'build' ? 'var(--color-text-bright)' : 'var(--color-text-dim)',
+                      cursor: 'pointer',
+                      fontSize: 11,
+                      fontWeight: 500,
+                    }}
+                  >
+                    <Terminal className="w-3.5 h-3.5" style={{ color: 'var(--color-text-dim)' }} />
+                    Build output
                   </button>
                 </div>
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   {compileResult?.success && (
-                    <span style={{ color: '#45b872', display: 'flex', alignItems: 'center', gap: 3, fontSize: 10 }}>
-                      <CheckCircle2 className="w-3 h-3" /> IR & CODE READY
+                    <span style={{ color: 'var(--color-success)', display: 'flex', alignItems: 'center', gap: 4, fontSize: 11 }}>
+                      <CheckCircle2 className="w-3 h-3" /> Ready
                     </span>
                   )}
                   {compileResult && !compileResult.success && (
-                    <span style={{ color: '#ef5f5f', display: 'flex', alignItems: 'center', gap: 3, fontSize: 10 }}>
-                      <AlertCircle className="w-3 h-3" /> {errorCount} ERROR{errorCount === 1 ? '' : 'S'}
+                    <span className="tabular-nums" style={{ color: 'var(--color-danger)', display: 'flex', alignItems: 'center', gap: 4, fontSize: 11 }}>
+                      <AlertCircle className="w-3 h-3" /> {errorCount} {errorCount === 1 ? 'error' : 'errors'}
                     </span>
                   )}
                 </div>
               </div>
 
               {/* Bottom Tab Content */}
-              <div style={{ flex: 1, overflowY: 'auto', padding: '8px 12px', fontSize: 11 }}>
+              <div style={{ flex: 1, overflowY: 'auto', padding: 0, fontSize: 11 }}>
                 {bottomTab === 'diagnostics' && (
                   diagnostics.length === 0 ? (
-                    <div style={{ color: '#45b872', display: 'flex', alignItems: 'center', gap: 6, padding: '6px 0' }}>
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>Zero compiler diagnostics. Pipeline passed across all stages.</span>
+                    <div style={{ color: 'var(--color-text-dim)', padding: '12px 14px', fontFamily: 'var(--font-sans)' }}>
+                      No issues.
                     </div>
                   ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <div style={{ display: 'flex', flexDirection: 'column' }}>
                       {diagnostics.map((diag, idx) => {
                         const nodeId = getDiagnosticNodeId(diag)
                         const isErr = diag.severity === 'error'
                         const isWarn = diag.severity === 'warning'
-                        const accentColor = isErr ? '#ef5f5f' : isWarn ? '#f59e0b' : '#38bdf8'
+                        const accentColor = isErr ? 'var(--color-danger)' : isWarn ? 'var(--color-warning)' : 'var(--color-analog)'
 
                         return (
                           <div
@@ -971,15 +1257,9 @@ export default function CodePanel({ onClose }: { onClose?: () => void }) {
                               display: 'flex',
                               alignItems: 'flex-start',
                               justifyContent: 'space-between',
-                              gap: 10,
-                              padding: '6px 10px',
-                              borderRadius: 4,
-                              background: isErr
-                                ? 'rgba(239, 95, 95, 0.08)'
-                                : isWarn
-                                  ? 'rgba(245, 158, 11, 0.08)'
-                                  : 'rgba(56, 189, 248, 0.08)',
-                              border: `1px solid ${accentColor}33`,
+                              gap: 12,
+                              padding: '7px 14px',
+                              borderTop: idx === 0 ? 'none' : '1px solid var(--color-border-subtle)',
                             }}
                           >
                             <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, minWidth: 0 }}>
@@ -991,68 +1271,39 @@ export default function CodePanel({ onClose }: { onClose?: () => void }) {
                                 <Info className="w-3.5 h-3.5 shrink-0 mt-0.5" style={{ color: accentColor }} />
                               )}
                               <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                                  <span
-                                    style={{
-                                      fontSize: 9,
-                                      fontWeight: 700,
-                                      textTransform: 'uppercase',
-                                      color: accentColor,
-                                      border: `1px solid ${accentColor}55`,
-                                      borderRadius: 3,
-                                      padding: '0 4px',
-                                    }}
-                                  >
-                                    {diag.severity}
-                                  </span>
-                                  <span
-                                    style={{
-                                      fontSize: 9,
-                                      color: '#cbd5e1',
-                                      background: 'rgba(255,255,255,0.06)',
-                                      borderRadius: 3,
-                                      padding: '0 5px',
-                                      textTransform: 'uppercase',
-                                    }}
-                                  >
-                                    {diag.stage}
-                                  </span>
-                                  <span style={{ fontSize: 10, color: '#94a3b8', fontWeight: 600 }}>
-                                    {diag.code}
-                                  </span>
-                                </div>
-                                <div style={{ color: '#e2e8f0', lineHeight: 1.45, fontFamily: 'var(--font-sans)' }}>
+                                <div style={{ color: 'var(--color-text-bright)', lineHeight: 1.4, fontFamily: 'var(--font-sans)' }}>
                                   {diag.message}
                                 </div>
-                                {diag.hint && (
-                                  <div style={{ color: '#94a3b8', fontSize: 10, fontFamily: 'var(--font-sans)' }}>
-                                    Hint: {diag.hint}
-                                  </div>
-                                )}
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 10, color: 'var(--color-text-muted)' }}>
+                                  <span style={{ color: accentColor, fontWeight: 500 }}>{diag.severity}</span>
+                                  <span>{diag.stage}</span>
+                                  <span className="font-mono">{diag.code}</span>
+                                  {diag.hint && (
+                                    <span style={{ color: 'var(--color-text-dim)', fontFamily: 'var(--font-sans)' }}>
+                                      Hint: {diag.hint}
+                                    </span>
+                                  )}
+                                </div>
                               </div>
                             </div>
 
                             {nodeId && (
                               <button
+                                type="button"
                                 onClick={() => handleFocusDiagnosticNode(diag)}
                                 title={`Focus node ${nodeId} on canvas`}
+                                className="ui-topbar-btn"
                                 style={{
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  gap: 4,
-                                  padding: '3px 8px',
-                                  borderRadius: 4,
-                                  border: '1px solid rgba(59, 130, 246, 0.35)',
-                                  background: 'rgba(59, 130, 246, 0.12)',
-                                  color: '#60a5fa',
+                                  height: 22,
+                                  padding: '0 7px',
                                   fontSize: 10,
-                                  cursor: 'pointer',
-                                  whiteSpace: 'nowrap',
+                                  borderColor: 'var(--color-border)',
+                                  color: 'var(--color-accent)',
                                   flexShrink: 0,
                                 }}
                               >
                                 <Crosshair className="w-3 h-3" />
-                                Focus {nodeId}
+                                Focus
                               </button>
                             )}
                           </div>
@@ -1063,103 +1314,146 @@ export default function CodePanel({ onClose }: { onClose?: () => void }) {
                 )}
 
                 {bottomTab === 'dependencies' && (
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-                    <div
-                      style={{
-                        background: 'rgba(255,255,255,0.02)',
-                        border: '1px solid var(--color-border)',
-                        borderRadius: 5,
-                        padding: '8px 10px',
-                      }}
-                    >
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', height: '100%' }}>
+                    <div style={{ borderRight: '1px solid var(--color-border)', padding: '10px 14px' }}>
                       <div
                         style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 6,
-                          fontSize: 10,
-                          fontWeight: 700,
-                          color: '#c084fc',
-                          marginBottom: 6,
+                          fontSize: 11,
+                          fontWeight: 600,
+                          color: 'var(--color-text-bright)',
+                          fontFamily: 'var(--font-sans)',
+                          marginBottom: 8,
                         }}
                       >
-                        <Package className="w-3.5 h-3.5" /> RESOLVED DEPENDENCIES
+                        Dependencies
                       </div>
                       {dependencies ? (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 10.5, color: '#cbd5e1' }}>
-                          <div>
-                            <span style={{ color: '#94a3b8' }}>Includes: </span>
-                            {dependencies.includes.length > 0
-                              ? dependencies.includes.join(', ')
-                              : 'None'}
-                          </div>
-                          <div>
-                            <span style={{ color: '#94a3b8' }}>Libraries: </span>
-                            {dependencies.libraries.length > 0
-                              ? dependencies.libraries
-                                  .map((lib) => `${lib.name}${lib.version ? `@${lib.version}` : ''}`)
-                                  .join(', ')
-                              : 'None (Standard Core)'}
-                          </div>
-                          <div>
-                            <span style={{ color: '#94a3b8' }}>Runtime Requirements: </span>
-                            {dependencies.runtimeRequirements.length > 0
-                              ? dependencies.runtimeRequirements.join(', ')
-                              : 'None'}
-                          </div>
+                        <div style={{ display: 'flex', flexDirection: 'column', fontSize: 11 }}>
+                          {[
+                            ['Includes', dependencies.includes.length > 0 ? dependencies.includes.join(', ') : 'None'],
+                            [
+                              'Libraries',
+                              dependencies.libraries.length > 0
+                                ? dependencies.libraries
+                                    .map((lib) => `${lib.name}${lib.version ? `@${lib.version}` : ''}`)
+                                    .join(', ')
+                                : 'Standard core',
+                            ],
+                            [
+                              'Runtime',
+                              dependencies.runtimeRequirements.length > 0
+                                ? dependencies.runtimeRequirements.join(', ')
+                                : 'None',
+                            ],
+                          ].map(([k, v], idx) => (
+                            <div
+                              key={k}
+                              style={{
+                                display: 'grid',
+                                gridTemplateColumns: '84px 1fr',
+                                gap: 8,
+                                padding: '4px 0',
+                                borderTop: idx === 0 ? 'none' : '1px solid var(--color-border-subtle)',
+                              }}
+                            >
+                              <span style={{ color: 'var(--color-text-dim)', fontFamily: 'var(--font-sans)' }}>{k}</span>
+                              <span style={{ color: 'var(--color-text-normal)', wordBreak: 'break-word' }}>{v}</span>
+                            </div>
+                          ))}
                         </div>
                       ) : (
-                        <div style={{ color: '#64748b', fontSize: 10.5 }}>
-                          Dependencies unavailable until pipeline reaches lowering stage.
+                        <div style={{ color: 'var(--color-text-muted)', fontSize: 11, fontFamily: 'var(--font-sans)' }}>
+                          Available after compilation succeeds.
                         </div>
                       )}
                     </div>
 
-                    <div
-                      style={{
-                        background: 'rgba(255,255,255,0.02)',
-                        border: '1px solid var(--color-border)',
-                        borderRadius: 5,
-                        padding: '8px 10px',
-                      }}
-                    >
+                    <div style={{ padding: '10px 14px' }}>
                       <div
                         style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 6,
-                          fontSize: 10,
-                          fontWeight: 700,
-                          color: '#38bdf8',
-                          marginBottom: 6,
+                          fontSize: 11,
+                          fontWeight: 600,
+                          color: 'var(--color-text-bright)',
+                          fontFamily: 'var(--font-sans)',
+                          marginBottom: 8,
                         }}
                       >
-                        <Wrench className="w-3.5 h-3.5" /> BUILD MANIFEST
+                        Build manifest
                       </div>
                       {buildManifest ? (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 10.5, color: '#cbd5e1' }}>
-                          <div>
-                            <span style={{ color: '#94a3b8' }}>Entrypoint: </span>
-                            {buildManifest.entrypoint}
-                          </div>
-                          <div>
-                            <span style={{ color: '#94a3b8' }}>Toolchain: </span>
-                            {buildManifest.toolchain.framework} · {buildManifest.toolchain.compiler}
-                            {buildManifest.toolchain.uploadProtocol
-                              ? ` · ${buildManifest.toolchain.uploadProtocol}`
-                              : ''}
-                          </div>
-                          <div>
-                            <span style={{ color: '#94a3b8' }}>Manifest Files: </span>
-                            {Object.keys(buildManifest.files).join(', ')}
-                          </div>
+                        <div style={{ display: 'flex', flexDirection: 'column', fontSize: 11 }}>
+                          {[
+                            ['Entrypoint', buildManifest.entrypoint],
+                            [
+                              'Toolchain',
+                              `${buildManifest.toolchain.framework} / ${buildManifest.toolchain.compiler}${
+                                buildManifest.toolchain.uploadProtocol ? ` / ${buildManifest.toolchain.uploadProtocol}` : ''
+                              }`,
+                            ],
+                            ['Files', Object.keys(buildManifest.files).join(', ')],
+                          ].map(([k, v], idx) => (
+                            <div
+                              key={k}
+                              style={{
+                                display: 'grid',
+                                gridTemplateColumns: '84px 1fr',
+                                gap: 8,
+                                padding: '4px 0',
+                                borderTop: idx === 0 ? 'none' : '1px solid var(--color-border-subtle)',
+                              }}
+                            >
+                              <span style={{ color: 'var(--color-text-dim)', fontFamily: 'var(--font-sans)' }}>{k}</span>
+                              <span style={{ color: 'var(--color-text-normal)', wordBreak: 'break-word' }}>{v}</span>
+                            </div>
+                          ))}
                         </div>
                       ) : (
-                        <div style={{ color: '#64748b', fontSize: 10.5 }}>
-                          Build manifest unavailable (fix compiler errors to emit manifest).
+                        <div style={{ color: 'var(--color-text-muted)', fontSize: 11, fontFamily: 'var(--font-sans)' }}>
+                          Fix compiler errors to generate manifest.
                         </div>
                       )}
                     </div>
+                  </div>
+                )}
+
+                {bottomTab === 'build' && (
+                  <div style={{ padding: '10px 14px', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    {!buildOutput ? (
+                      <div style={{ color: 'var(--color-text-muted)', fontFamily: 'var(--font-sans)' }}>
+                        Run Verify or Flash to see arduino-cli output here.
+                      </div>
+                    ) : (
+                      <>
+                        <div
+                          style={{
+                            fontSize: 11,
+                            fontWeight: 600,
+                            fontFamily: 'var(--font-sans)',
+                            color:
+                              buildOutput.status === 'ok'
+                                ? 'var(--color-success)'
+                                : buildOutput.status === 'error'
+                                  ? 'var(--color-danger)'
+                                  : 'var(--color-warning)',
+                          }}
+                        >
+                          {buildOutput.title}
+                        </div>
+                        <pre
+                          className="font-mono"
+                          style={{
+                            margin: 0,
+                            whiteSpace: 'pre-wrap',
+                            wordBreak: 'break-word',
+                            fontSize: 10.5,
+                            lineHeight: 1.45,
+                            color: 'var(--color-text-normal)',
+                          }}
+                        >
+                          {buildOutput.output}
+                        </pre>
+                      </>
+                    )}
                   </div>
                 )}
               </div>

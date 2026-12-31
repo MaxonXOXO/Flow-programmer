@@ -3,7 +3,7 @@
  * Scalable schema for global application preferences.
  */
 
-export type ThemeOption = 'dark' | 'light' | 'system'
+export type ThemeOption = 'dark' | 'deep-black' | 'midnight' | 'light' | 'system'
 export type AccentColorOption = 'blue' | 'orange' | 'purple' | 'green'
 export type EdgeStyleOption = 'bezier' | 'smoothstep' | 'straight'
 export type OptimizationOption = 'O0' | 'O2' | 'O3' | 'Os'
