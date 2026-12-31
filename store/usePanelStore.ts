@@ -3,8 +3,8 @@
 import { create } from 'zustand'
 import type { DockviewApi, SerializedDockview } from 'dockview-react'
 
-export type PanelId = 'sidebar' | 'properties'
-export type DockablePanelId = PanelId | 'code' | 'simulation'
+export type PanelId = 'sidebar' | 'properties' | 'modifiers'
+export type DockablePanelId = PanelId | 'code' | 'simulation' | 'reverse'
 
 export const STORAGE_KEY = 'flow-ide-dockview-layout-v1'
 export const LAYOUT_SCHEMA_VERSION = 2
@@ -15,7 +15,7 @@ export interface PersistedDockviewLayout {
   panelWidths: Record<PanelId, number>
 }
 
-const VALID_PANEL_COMPONENTS = new Set(['workspace', 'sidebar', 'properties', 'code', 'simulation'])
+const VALID_PANEL_COMPONENTS = new Set(['workspace', 'sidebar', 'properties', 'modifiers', 'code', 'simulation', 'reverse'])
 
 export interface PanelMeta {
   id: PanelId
@@ -34,16 +34,23 @@ const DEFAULT_PANELS: Record<PanelId, PanelMeta> = {
     title: 'Properties',
     isVisible: true,
   },
+  modifiers: {
+    id: 'modifiers',
+    title: 'Modifiers',
+    isVisible: false,
+  },
 }
 
 export const DEFAULT_PANEL_WIDTHS: Record<PanelId, number> = {
   sidebar: 240,
   properties: 280,
+  modifiers: 280,
 }
 
 const PANEL_DEFAULTS: Record<PanelId, { direction: 'left' | 'right'; minimumWidth: number }> = {
   sidebar: { direction: 'left', minimumWidth: 180 },
   properties: { direction: 'right', minimumWidth: 220 },
+  modifiers: { direction: 'right', minimumWidth: 240 },
 }
 
 const MIN_SIDE_WIDTH = 180
@@ -63,6 +70,7 @@ export function serializeDockviewLayout(
     panelWidths: {
       sidebar: clampSidePanelWidth(panelWidths.sidebar),
       properties: clampSidePanelWidth(panelWidths.properties),
+      modifiers: clampSidePanelWidth(panelWidths.modifiers ?? DEFAULT_PANEL_WIDTHS.modifiers),
     },
   }
 }
@@ -106,6 +114,10 @@ export function parsePersistedDockviewLayout(
           typeof rawWidths.properties === 'number'
             ? clampSidePanelWidth(rawWidths.properties)
             : DEFAULT_PANEL_WIDTHS.properties,
+        modifiers:
+          typeof rawWidths.modifiers === 'number'
+            ? clampSidePanelWidth(rawWidths.modifiers)
+            : DEFAULT_PANEL_WIDTHS.modifiers,
       },
     }
   } catch {
@@ -119,7 +131,7 @@ export function parsePersistedDockviewLayout(
  */
 export function restoreSidePanelWidths(api: DockviewApi, widths: Record<PanelId, number>) {
   const wsGroupId = api.getPanel('workspace')?.group?.id
-  for (const id of ['sidebar', 'properties'] as PanelId[]) {
+  for (const id of ['sidebar', 'properties', 'modifiers'] as PanelId[]) {
     const panel = api.getPanel(id)
     if (!panel || !panel.group) continue
     if (panel.group.api.location.type !== 'grid') continue
@@ -177,6 +189,7 @@ interface PanelStore {
   popoutPanel: (id: DockablePanelId, apiOverride?: DockviewApi) => void
   openCodePanel: () => void
   openSimulationPanel: () => void
+  openDockedSidebarPanel: (id: 'code' | 'simulation' | 'reverse') => void
   resetLayout: () => void
 }
 
@@ -185,6 +198,7 @@ export const usePanelStore = create<PanelStore>((set, get) => ({
   panels: {
     sidebar: { ...DEFAULT_PANELS.sidebar },
     properties: { ...DEFAULT_PANELS.properties },
+    modifiers: { ...DEFAULT_PANELS.modifiers },
   },
   panelWidths: { ...DEFAULT_PANEL_WIDTHS },
 
@@ -234,16 +248,23 @@ export const usePanelStore = create<PanelStore>((set, get) => ({
       } else {
         const cfg = PANEL_DEFAULTS[id]
         const hasWorkspace = Boolean(api.getPanel('workspace'))
+        const existingPropsGroup = id === 'modifiers' ? api.getPanel('properties')?.group : undefined
         const added = api.addPanel({
           id,
           component: id,
           title: panels[id].title,
-          ...(hasWorkspace ? { position: { referencePanel: 'workspace', direction: cfg.direction } } : {}),
+          ...(existingPropsGroup
+            ? { position: { referenceGroup: existingPropsGroup, direction: 'within' } }
+            : hasWorkspace
+              ? { position: { referencePanel: 'workspace', direction: cfg.direction } }
+              : {}),
           initialWidth: panelWidths[id],
           minimumWidth: cfg.minimumWidth,
         })
         added.api.setActive()
-        restoreSidePanelWidths(api, panelWidths)
+        if (!existingPropsGroup) {
+          restoreSidePanelWidths(api, panelWidths)
+        }
       }
     }
     set((s) => ({
@@ -301,6 +322,17 @@ export const usePanelStore = create<PanelStore>((set, get) => ({
         x: Math.max(24, Math.round(vw - width - 48)),
         y: Math.max(48, Math.round((vh - height) / 2)),
       })
+    } else if (id === 'reverse') {
+      const vw = typeof window !== 'undefined' ? window.innerWidth : 1280
+      const vh = typeof window !== 'undefined' ? window.innerHeight : 800
+      const width = Math.min(540, Math.round(vw * 0.44))
+      const height = Math.min(680, Math.round(vh * 0.8))
+      activeApi.addFloatingGroup(panel, {
+        width,
+        height,
+        x: Math.max(24, Math.round((vw - width) / 2)),
+        y: Math.max(48, Math.round((vh - height) / 2)),
+      })
     } else {
       const width = Math.max(panelWidths[id], 240)
       const x =
@@ -327,9 +359,12 @@ export const usePanelStore = create<PanelStore>((set, get) => ({
     if (!panel) return
     if (panel.group?.api.location.type !== 'floating') return
     const wsGroup = activeApi.getPanel('workspace')?.group
-    if (id === 'code' || id === 'simulation') {
-      if (wsGroup) {
-        panel.api.moveTo({ group: wsGroup, position: 'right' })
+    if (id === 'code' || id === 'simulation' || id === 'reverse') {
+      const sidebarGroup = activeApi.getPanel('sidebar')?.group
+      if (sidebarGroup) {
+        panel.api.moveTo({ group: sidebarGroup, position: 'center' })
+      } else if (wsGroup) {
+        panel.api.moveTo({ group: wsGroup, position: 'left' })
       }
       restoreSidePanelWidths(activeApi, panelWidths)
       return
@@ -405,6 +440,52 @@ export const usePanelStore = create<PanelStore>((set, get) => ({
     panel.api.setActive()
   },
 
+  openDockedSidebarPanel: (id) => {
+    const { api, panelWidths } = get()
+    if (!api) return
+    const meta: Record<'code' | 'simulation' | 'reverse', { title: string; width: number; minWidth: number }> = {
+      code: { title: 'Code & Build', width: 460, minWidth: 320 },
+      simulation: { title: 'Simulation', width: 380, minWidth: 280 },
+      reverse: { title: 'Code → Flow', width: 400, minWidth: 300 },
+    }
+    const cfg = meta[id]
+    // Ensure the left sidebar panel exists so we attach cleanly in the left group (Option A)
+    let sidebarPanel = api.getPanel('sidebar')
+    if (!sidebarPanel) {
+      get().showPanel('sidebar')
+      sidebarPanel = api.getPanel('sidebar')
+    }
+    const sidebarGroup = sidebarPanel?.group
+    const existing = api.getPanel(id)
+    if (existing) {
+      // Move into left group if it was floating previously
+      if (sidebarGroup && existing.group?.id !== sidebarGroup.id) {
+        existing.api.moveTo({ group: sidebarGroup, position: 'center' })
+      }
+      existing.api.setActive()
+    } else {
+      const hasWorkspace = Boolean(api.getPanel('workspace'))
+      const added = api.addPanel({
+        id,
+        component: id,
+        title: cfg.title,
+        ...(sidebarGroup
+          ? { position: { referenceGroup: sidebarGroup, direction: 'within' } }
+          : hasWorkspace
+            ? { position: { referencePanel: 'workspace', direction: 'left' } }
+            : {}),
+        initialWidth: cfg.width,
+        minimumWidth: cfg.minWidth,
+      })
+      added.api.setActive()
+    }
+    const targetGroup = api.getPanel(id)?.group
+    if (targetGroup && targetGroup.api.location.type === 'grid') {
+      const desired = Math.max(cfg.width, panelWidths.sidebar)
+      targetGroup.api.setSize({ width: desired })
+    }
+  },
+
   resetLayout: () => {
     if (typeof window !== 'undefined') {
       try {
@@ -419,6 +500,7 @@ export const usePanelStore = create<PanelStore>((set, get) => ({
       panels: {
         sidebar: { ...DEFAULT_PANELS.sidebar, title: panels.sidebar.title, isVisible: true },
         properties: { ...DEFAULT_PANELS.properties, isVisible: true },
+        modifiers: { ...DEFAULT_PANELS.modifiers, isVisible: false },
       },
     })
     if (api) {
