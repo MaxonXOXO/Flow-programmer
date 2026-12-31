@@ -18,6 +18,7 @@ export type SimulationStatus = 'idle' | 'running' | 'paused' | 'error'
 let engine: SimulationEngine | null = null
 let timerId: ReturnType<typeof setTimeout> | null = null
 let startedAt: number | null = null
+let suppressAutoOpenPanel = false
 let localLogCounter = 100000
 
 function clearSimTimer() {
@@ -48,7 +49,7 @@ interface SimulationStoreState {
   runtimeError: string | null
 
   compileAndLoad: () => boolean
-  start: () => void
+  start: (options?: { suppressAutoOpen?: boolean }) => void
   pause: () => void
   stepOnce: () => void
   stop: () => void
@@ -155,9 +156,11 @@ export const useSimulationStore = create<SimulationStoreState>((set, get) => ({
     return true
   },
 
-  start: () => {
+  start: (options) => {
     const currentStatus = get().status
     if (currentStatus === 'running') return
+
+    suppressAutoOpenPanel = Boolean(options?.suppressAutoOpen)
 
     if (!engine || currentStatus === 'idle' || currentStatus === 'error') {
       const ok = get().compileAndLoad()
@@ -211,6 +214,7 @@ export const useSimulationStore = create<SimulationStoreState>((set, get) => ({
       }
 
       if (
+        !suppressAutoOpenPanel &&
         res.log &&
         res.log.startsWith('[Serial Monitor]') &&
         useSettingsStore.getState().settings.simulation?.serialMonitorAutoOpen
@@ -268,6 +272,7 @@ export const useSimulationStore = create<SimulationStoreState>((set, get) => ({
     clearSimTimer()
     engine = null
     startedAt = null
+    suppressAutoOpenPanel = false
     set({
       status: 'idle',
       phase: 'setup',
