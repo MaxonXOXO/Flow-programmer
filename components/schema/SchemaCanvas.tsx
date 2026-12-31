@@ -25,6 +25,7 @@ import { resolveCanonicalPackageId, instantiatePackageGraph } from '@/lib/packag
 import UnoNode from './UnoNode'
 import BoardNode from './BoardNode'
 import ComponentNode from './ComponentNode'
+import QuickAddPalette from '@/components/editor/QuickAddPalette'
 import { Copy, Trash2, Sliders, X, Lock, Unlock } from 'lucide-react'
 
 interface ContextMenuState {
@@ -71,6 +72,9 @@ function SchemaCanvasInner() {
   const lastHandledFocusTargetRef = useRef<number>(0)
   const [isZoomLocked, setIsZoomLocked] = useState(false)
   const [lockedZoomLevel, setLockedZoomLevel] = useState<number | null>(null)
+  const [quickAdd, setQuickAdd] = useState<{ open: boolean; x: number; y: number }>({ open: false, x: 0, y: 0 })
+  const [pendingComp, setPendingComp] = useState<{ config: any; x: number; y: number } | null>(null)
+  const lastCursorRef = useRef<{ x: number; y: number }>({ x: 480, y: 300 })
 
   useEffect(() => {
     if (!focusTarget || focusTarget.timestamp === lastHandledFocusTargetRef.current) return
@@ -341,10 +345,56 @@ function SchemaCanvasInner() {
     }
   }
 
+  useEffect(() => {
+    const handleShortcuts = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null
+      const activeEl = document.activeElement as HTMLElement | null
+      if (
+        (target &&
+          (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) ||
+            target.isContentEditable ||
+            Boolean(target.closest?.('.monaco-editor')))) ||
+        Boolean(activeEl?.closest?.('.monaco-editor'))
+      ) {
+        return
+      }
+      if (e.key === 'Escape' && pendingComp) {
+        e.preventDefault()
+        setPendingComp(null)
+        return
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey) return
+      const key = e.key.toLowerCase()
+
+      if (e.shiftKey && key === 'a') {
+        e.preventDefault()
+        setPendingComp(null)
+        setQuickAdd({
+          open: true,
+          x: lastCursorRef.current.x || window.innerWidth / 2,
+          y: lastCursorRef.current.y || window.innerHeight / 2,
+        })
+      } else if (!e.shiftKey && (key === 'f' || key === 'home')) {
+        e.preventDefault()
+        try {
+          fitView({ padding: 0.2, duration: 220 })
+        } catch {}
+      }
+    }
+    window.addEventListener('keydown', handleShortcuts)
+    return () => window.removeEventListener('keydown', handleShortcuts)
+  }, [fitView, pendingComp])
+
   return (
     <div
       className="w-full h-full relative"
       onContextMenu={(e) => e.preventDefault()}
+      onMouseMove={(e) => {
+        lastCursorRef.current = { x: e.clientX, y: e.clientY }
+        if (pendingComp) {
+          setPendingComp((prev) => (prev ? { ...prev, x: e.clientX, y: e.clientY } : null))
+        }
+      }}
       onDrop={onDrop}
       onDragOver={onDragOver}
     >
@@ -532,6 +582,99 @@ function SchemaCanvasInner() {
           </button>
         </div>
       )}
+      {pendingComp && (
+        <>
+          <div
+            onClick={(e) => {
+              e.stopPropagation()
+              const nodeConfig = pendingComp.config
+              pushHistory()
+              const position = screenToFlowPosition({ x: e.clientX, y: e.clientY })
+              const canonicalPackageId =
+                nodeConfig.packageId ||
+                nodeConfig.definition?.id ||
+                nodeConfig.id ||
+                resolveCanonicalPackageId({ data: nodeConfig })
+              const existingNodes = [...schemaNodes, ...useFlowStore.getState().flowNodes]
+              const instanceName = canonicalPackageId
+                ? generateDeterministicInstanceName(canonicalPackageId, existingNodes)
+                : undefined
+              addSchemaNode({
+                id: `comp-${Date.now()}`,
+                type: 'componentNode',
+                position,
+                data: {
+                  label: nodeConfig.label,
+                  ...(canonicalPackageId ? { packageId: canonicalPackageId } : {}),
+                  ...(instanceName ? { instanceName } : {}),
+                  componentType: nodeConfig.componentType,
+                  pins: nodeConfig.pins,
+                  icon: nodeConfig.icon,
+                  definition: nodeConfig.definition,
+                },
+              })
+              setPendingComp(null)
+            }}
+            onContextMenu={(e) => {
+              e.preventDefault()
+              e.stopPropagation()
+              setPendingComp(null)
+            }}
+            style={{
+              position: 'absolute',
+              inset: 0,
+              zIndex: 10015,
+              cursor: 'crosshair',
+            }}
+          />
+          <div
+            style={{
+              position: 'fixed',
+              left: pendingComp.x - 12,
+              top: pendingComp.y - 12,
+              pointerEvents: 'none',
+              zIndex: 10016,
+              minWidth: 168,
+              borderRadius: 7,
+              background: 'var(--color-bg-panel)',
+              border: '1px dashed var(--color-accent)',
+              boxShadow: '0 8px 24px var(--color-shadow)',
+              opacity: 0.92,
+              overflow: 'hidden',
+            }}
+          >
+            <div
+              style={{
+                padding: '6px 10px',
+                background: 'var(--color-accent-dim)',
+                borderBottom: '1px solid var(--color-border-subtle)',
+                fontSize: 11.5,
+                fontWeight: 600,
+                color: 'var(--color-text-bright)',
+              }}
+            >
+              {pendingComp.config.label}
+            </div>
+            <div style={{ padding: '5px 10px', fontSize: 10, color: 'var(--color-text-dim)' }}>
+              Click to place · Esc to cancel
+            </div>
+          </div>
+        </>
+      )}
+      <QuickAddPalette
+        open={quickAdd.open}
+        x={quickAdd.x}
+        y={quickAdd.y}
+        mode="schema"
+        onSelect={(nodeConfig) => {
+          setPendingComp({
+            config: nodeConfig,
+            x: lastCursorRef.current.x || quickAdd.x,
+            y: lastCursorRef.current.y || quickAdd.y,
+          })
+        }}
+        onClose={() => setQuickAdd((prev) => ({ ...prev, open: false }))}
+      />
     </div>
   )
 }
