@@ -1,149 +1,281 @@
-# ⚡ Flow-IDE: Universal Visual Programming Environment & Compiler for Embedded Systems
+<div align="center">
 
-**Flow-IDE** is a professional, node-based visual development environment and compiler pipeline for embedded microcontrollers. By unifying a **Data-Driven Hardware Schema Designer**, a **Logic Flowchart Editor**, and an **Extensible Universal AST Compiler Backend**, Flow-IDE enables developers to visually wire physical electronics, customize component implementations via editable subflows, simulate behavior in real-time, and compile target-specific, production-ready embedded C++ code.
-It is developed indistinguishable to be used cross platform whether it is an arduino , ESP IDF or a STM Hal
+  <img src="public/flowide.png" alt="Flow IDE Logo" width="128" />
 
----
+  <h1>Flow IDE</h1>
 
-## 🚀 Key Features
+  <p><strong>Open Source IDE for Visual Embedded Systems Programming &amp; Compilation</strong></p>
 
-### 🎨 1. Data-Driven Hardware Schema Canvas (`BoardNode`)
-* **Dynamic Board Resolution**: Authoritatively renders boards from project hardware declarations (`hardware: { boardId, targetId }`).
-* **Multi-MCU Support**: Built-in canonical board definitions for:
-  * **Arduino Uno** (ATmega328P · AVR)
-  * **Arduino Mega 2560** (ATmega2560 · AVR)
-  * **ESP32 DevKitC** (ESP32-WROOM-32 · Xtensa Dual-Core)
-  * **NodeMCU V2** (ESP8266EX · Tensilica)
-  * **STM32 BluePill** (STM32F103C8T6 · ARM Cortex-M3)
-  * **Raspberry Pi Pico** (RP2040 · Dual ARM Cortex-M0+)
-* **Semantic Pin Capability System**: Automatic badging and handle styling for **PWM**, **ADC**, **DAC**, **I2C**, **SPI**, **UART**, **Touch**, **Power**, and **Ground**.
-* **Visual Wire Routing**: Interactive connection rails between sensor breakout pins and board pin headers.
+  <p>
+    <img src="https://img.shields.io/badge/Open%20Source-IDE-0ea5e9?style=for-the-badge" alt="Open Source IDE" />
+    <img src="https://img.shields.io/badge/License-MIT-10b981?style=for-the-badge" alt="MIT License" />
+    <img src="https://img.shields.io/badge/Targets-6%20MCU%20Boards-6366f1?style=for-the-badge" alt="6 MCU Boards" />
+    <img src="https://img.shields.io/badge/Packages-22%20Components-f59e0b?style=for-the-badge" alt="22 Component Packages" />
+    <img src="https://img.shields.io/badge/TypeScript-Next.js%2016-111827?style=for-the-badge" alt="TypeScript and Next.js" />
+  </p>
 
-### 🔁 2. Logic Flow Editor & Modular Subflows
-* **Sequential Flow Programming**: Construct algorithms using visual flow nodes: `Start`, `End`, `GPIO`, `Delay`, `If / Else Conditions`, `For Loops`, `Assignments`, `Variables`, and `Print`.
-* **Component Subflow Overrides (Whitebox Hardware)**:
-  * Double-click any sensor or actuator to open its internal driver subflow in a read-only viewer.
-  * **Unlock & Customize**: Modify internal driver logic (e.g. adjust trigger pulse width, calibration offsets, or custom filtering).
-  * **Deterministic Persistence**: Subflow modifications are saved locally to the `.flow` project as instance-scoped overrides and seamlessly pass to the compiler.
-  * **Revert Semantics**: Discard modifications at any time to restore the package template without mutating global definitions.
+  <p>
+    <a href="#-why-flow-ide">Why Flow IDE</a> ·
+    <a href="#-highlighted-features">Features</a> ·
+    <a href="#-flow-ide-in-action">Live Demos</a> ·
+    <a href="#-architecture-at-a-glance">Architecture</a> ·
+    <a href="docs/README.md">Documentation</a> ·
+    <a href="#-quick-start">Quick Start</a> ·
+    <a href="#-future-roadmap">Roadmap</a>
+  </p>
 
-### 🧠 3. Target-Aware Compiler Backend Architecture
-* **Universal AST**: Graph-to-AST parsing produces a clean, target-agnostic Universal Abstract Syntax Tree.
-* **Pluggable `CompilerBackend` Pipeline**:
-  ```
-  Flow Graph ──> Component Expansion ──> Universal AST ──> Target Resolution ──> CompilerBackend ──> Target C++
-  ```
-* **Supported Backends**:
-  * **Arduino C++ Backend** (`Platform: Arduino Uno / Mega 2560`, 9600 baud)
-  * **ESP32 Arduino Backend** (`Platform: ESP32 (Arduino Framework)`, 115200 baud, native `#include <Arduino.h>`)
-* **Backend Capability Model**: Validates whether target hardware natively supports AST primitives (e.g. enforcing PWM/DAC requirements on ESP32 rather than AVR `analogWrite`).
-* **Strict Resolution**: Decoupled from board names; throws explicit diagnostics for unsupported targets without silent fallbacks.
+  <br />
 
-### 💾 4. Native `.flow` (v2) Project Format
-* **Self-Contained Projects**: Stores project metadata, hardware configuration (`boardId`, `targetId`), flow canvas graphs, schema topology, subflow documents, and instance-specific component overrides.
-* **Automated Migration**: Transparently upgrades legacy v1 JSON dumps to the canonical v2 schema on import.
+  <img src="docs/assets/01-hero-banner.png" alt="Flow IDE Hero Banner" width="100%" />
 
-### 💻 5. Virtual Simulation Engine & Live Inspection
-* **Real-Time Stepping**: Step-by-step execution tracer with variable state inspection, active execution frame visualization, and animated flow edges.
-* **Component State Isolation**: Peripheral simulation engine isolates hardware components and simulates sensor/actuator interactions.
+</div>
 
 ---
 
-## 🛠️ Technology Stack
+## 💡 Why Flow IDE?
 
-* **Frontend Engine**: [Next.js](https://nextjs.org/) (React 18 / 19, TypeScript)
-* **Visual Graph Canvas**: [React Flow (@xyflow/react)](https://reactflow.dev/) (Loose connection mode, custom handles, interactive PCB silkscreen)
-* **Code Editor & Tokenizer**: Monaco Editor & custom Lexer/Parser for bidirectional C++ AST sync
-* **State Management**: [Zustand](https://github.com/pmndrs/zustand) with deep clone isolation & deterministic history stack
-* **Icons & Styling**: Lucide React & Neon Dark Theme Design System
+There is a massive gap for **students, educators, and hobbyists** learning embedded systems. Even though tools like Arduino IDE exist, everything must be written by hand in C++. As a result, most beginners end up **copy-pasting code without reading or understanding it** — which erodes critical thinking and blocks anyone who struggles to read syntax-heavy code.
+
+**Flow IDE closes that gap:**
+- **Visualize logic &amp; hardware together** instead of staring at walls of boilerplate.
+- **Edit, wire, and tweak details interactively** — see immediately which pin drives which sensor and how branches flow.
+- **Generate fast, deterministic, syntax-error-free C++** — no hallucinations, no missing semicolons, and no mismatched pin modes.
+- **Learn by inspecting real code** — every visual graph compiles to readable C++, and existing C++ can be reverse-parsed back into visual graphs so learners actually understand what their code does.
 
 ---
 
-## 📂 Project Architecture
+## 🎬 Flow IDE in Action
 
-```bash
-flow-programmer/
-├── components/
-│   ├── editor/           # Workspace, Activity Bar, Properties Inspector, CodePanel
-│   ├── nodes/            # Flowchart execution nodes (Start, Loop, GPIO, Delay, etc.)
-│   └── schema/           # Schema Designer, BoardNode (PCB renderer), ComponentNode
-├── lib/
-│   ├── compiler/
-│   │   ├── ast/          # Universal Abstract Syntax Tree definitions
-│   │   ├── backend/      # CompilerBackend interface, Registry, BaseCpp, Arduino & ESP32 backends
-│   │   ├── generator/    # Target generator adapters
-│   │   ├── packages/     # Package Graph Resolver, Instantiator, & Dispatcher
-│   │   ├── parser/       # GraphToASTCompiler & expression parser
-│   │   ├── runtime/      # Virtual SimulationEngine & execution frames
-│   │   └── validators/   # Hardware pin capability & semantic validators
-│   ├── project/          # FlowProject schema (v2), ProjectManager, HardwareValidator
-│   └── registry/
-│       ├── boards/       # Canonical Board, MCU, Architecture, Target, & Pin capabilities
-│       └── components/   # Component Packages (sensors, actuators, displays, motor drivers)
-├── store/                # Zustand global state store (userFlowStore)
-└── scratch/              # Regression test suites (15+ automated suites)
+<div align="center">
+  <table>
+    <tr>
+      <td align="center" width="33%">
+        <img src="docs/assets/demo-schema-wiring.gif" alt="Hardware Schema Wiring Demo" width="100%" /><br />
+        <strong>1. Hardware Schema Wiring</strong><br />
+        <sub>Connect real MCU pins to sensors &amp; actuators with capability validation.</sub>
+      </td>
+      <td align="center" width="33%">
+        <img src="docs/assets/demo-flow-editor.gif" alt="Logic Flow Editor Demo" width="100%" /><br />
+        <strong>2. Visual Logic Flow Editor</strong><br />
+        <sub>Build loops, branches &amp; driver calls with explicit convergence.</sub>
+      </td>
+      <td align="center" width="33%">
+        <img src="docs/assets/demo-simulation.gif" alt="Virtual Simulation Engine Demo" width="100%" /><br />
+        <strong>3. Live Virtual Simulation</strong><br />
+        <sub>Test sensors, servo angles &amp; serial telemetry before touching hardware.</sub>
+      </td>
+    </tr>
+  </table>
+</div>
+
+---
+
+## ✨ Highlighted Features
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🔌 Data-Driven Hardware Schema Designer</h3>
+      <p>Visually wire physical electronics to canonical PCB definitions powered by <code>BoardNode</code>. Automatic semantic badges for <strong>PWM</strong>, <strong>ADC</strong>, <strong>DAC</strong>, <strong>I2C</strong>, <strong>SPI</strong>, <strong>UART</strong>, <strong>Power</strong>, and <strong>GND</strong>.</p>
+      <p><sub>Supports <strong>Arduino Uno</strong>, <strong>Arduino Mega 2560</strong>, <strong>ESP32 DevKitC</strong>, <strong>NodeMCU V2 (ESP8266)</strong>, <strong>STM32 BluePill</strong>, and <strong>Raspberry Pi Pico (RP2040)</strong>.</sub></p>
+    </td>
+    <td width="50%" valign="top">
+      <h3>🔁 Logic Flowchart Editor &amp; Control Flow</h3>
+      <p>Design embedded algorithms using clean visual nodes: <code>Start</code>, <code>End</code>, <code>GPIO</code>, <code>Delay</code>, <code>If / Else</code>, <code>For Loops</code>, <code>Variables</code>, <code>Assignments</code>, <code>Print</code>, and explicit <code>flow_converge</code> branch merges.</p>
+      <p><sub>No missing semicolons, mismatched braces, or uninitialized loops.</sub></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🔍 Whitebox Component Subflows</h3>
+      <p><strong>No black-box libraries.</strong> Double-click any sensor or actuator to inspect its internal driver subflow (e.g., HC-SR04 trigger/echo pulse timing). Unlock to tweak offsets, filters, or timing per instance — saved locally inside your <code>.flow</code> project and revertible anytime.</p>
+    </td>
+    <td width="50%" valign="top">
+      <h3>🧠 Deterministic AST → Semantic → IR Compiler</h3>
+      <p>A real, multi-stage compiler pipeline: <strong>Graph Normalization → Component Expansion → Universal AST → Relationship Analysis → Semantic Analyzer → Canonical IR → Target Lowering → C++ Backend</strong>.</p>
+      <p><sub>Catches undefined variables, duplicate functions, void assignments, and invalid pin capabilities before upload.</sub></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>⚡ Multi-Target C++ Code Generation</h3>
+      <p>Pluggable <code>CompilerBackend</code> registry targeting <strong>Arduino AVR</strong>, <strong>ESP32</strong> (with automatic <strong>LEDC PWM</strong> lowering), <strong>ESP8266</strong>, <strong>STM32</strong>, <strong>Raspberry Pi Pico SDK</strong>, and <strong>Generic C++</strong> — plus automatic <code>platformio.ini</code> &amp; <code>sketch.yaml</code> build manifests.</p>
+    </td>
+    <td width="50%" valign="top">
+      <h3>🔄 Bidirectional Reverse Parsing (C++ → Graph)</h3>
+      <p>Built-in C++ lexer, parser, target lifter, and component lifter convert existing Arduino/embedded C++ straight back into canonical IR, hardware schemas, flowcharts, and subflows via <code>decompile()</code>.</p>
+      <p><sub>Edit in Monaco Editor and click <strong>Sync to Canvas</strong> to visualize any sketch.</sub></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🧪 Virtual Simulation Engine &amp; Live Telemetry</h3>
+      <p>Step through execution in real time with animated active nodes, variable inspection, isolated peripheral mocks (sliders for distance, temperature, humidity), pin state readouts, and a live serial log monitor.</p>
+    </td>
+    <td width="50%" valign="top">
+      <h3>📦 Portable <code>.flowpkg</code> &amp; <code>.flow</code> v2 Formats</h3>
+      <p>Export any custom function as a shareable <code>.flowpkg.json</code> (<code>flowpkg@1</code>) package. Ships with <strong>22 built-in component packages</strong> (sensors, actuators, displays, motor drivers, wireless). Self-contained <code>.flow</code> v2 projects persist hardware, topology, and overrides.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🎨 Dockable, Themeable Workspace</h3>
+      <p>Built with <strong>Dockview</strong> floating/split panels, <strong>Monaco Editor</strong>, <strong>React Flow</strong>, keyboard shortcuts, and <strong>YAML-backed preferences</strong> — complete with sleek Dark Mode and Crisp Light Mode.</p>
+    </td>
+    <td width="50%" valign="top">
+      <h3>🛡️ Explicit Diagnostics &amp; Zero Silent Fallbacks</h3>
+      <p>Every compiler stage returns typed <code>CompilerDiagnostic</code> objects with severity, stage, machine-readable code, hint, and exact source node/pin ID — making debugging effortless for students and educators.</p>
+    </td>
+  </tr>
+</table>
+
+---
+
+## 📸 Screenshots
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/assets/02-project-launchpad.png" alt="Flow IDE Project Launchpad" width="100%" /><br />
+      <strong>Project Launchpad &amp; Board Selection</strong>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/assets/03-hardware-schema.png" alt="Hardware Schema Designer" width="100%" /><br />
+      <strong>Hardware Schema Designer (Arduino Uno)</strong>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/assets/04-logic-flow-editor.png" alt="Logic Flow Editor" width="100%" /><br />
+      <strong>Logic Flow Editor with Explicit Branch Merge</strong>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/assets/05-subflow-inspector.png" alt="Subflow Inspector" width="100%" /><br />
+      <strong>Whitebox Subflow Inspector (HC-SR04 Driver)</strong>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/assets/06-compiler-monaco.png" alt="Compiler and Monaco Editor" width="100%" /><br />
+      <strong>Universal AST Compiler &amp; Monaco Editor</strong>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/assets/07-virtual-simulation.png" alt="Virtual Simulation Engine" width="100%" /><br />
+      <strong>Virtual Simulation Engine &amp; Serial Monitor</strong>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" colspan="2">
+      <img src="docs/assets/08-light-theme-esp32.png" alt="Light Theme ESP32 Workspace" width="85%" /><br />
+      <strong>Crisp Light Theme &amp; Dockview Workspace (ESP32 DevKitC)</strong>
+    </td>
+  </tr>
+</table>
+
+---
+
+## 🏗️ Architecture at a Glance
+
+```mermaid
+flowchart LR
+    subgraph Input["Visual Workspace"]
+        S["Hardware Schema<br/>(Board + Wiring)"]
+        F["Logic Flowchart<br/>(Nodes + Subflows)"]
+    end
+    subgraph Pipeline["Deterministic Compiler Pipeline"]
+        AST["Universal AST"]
+        SEM["Semantic Analyzer<br/>&amp; Pin Checks"]
+        IR["Canonical IR &amp;<br/>Target Lowering"]
+        GEN["Modular C++ Backend<br/>&amp; Build Manifest"]
+    end
+    REV["Reverse Parser<br/>decompile()"]
+
+    S --> AST
+    F --> AST
+    AST --> SEM --> IR --> GEN
+    GEN --> REV
+    REV --> S
+    REV --> F
 ```
 
+### Supported Boards &amp; Targets
+
+| Board | MCU | Architecture | Backend Target |
+| :--- | :--- | :--- | :--- |
+| **Arduino Uno** | ATmega328P | AVR (8-bit) | `arduino_uno` |
+| **Arduino Mega 2560** | ATmega2560 | AVR (8-bit) | `arduino_mega` |
+| **ESP32 DevKitC** | ESP32-WROOM-32 | Xtensa LX6 Dual-Core | `esp32_arduino` |
+| **NodeMCU V2** | ESP8266EX | Tensilica LX106 | `esp8266_arduino` |
+| **STM32 BluePill** | STM32F103C8T6 | ARM Cortex-M3 | `stm32_arduino` |
+| **Raspberry Pi Pico** | RP2040 | Dual ARM Cortex-M0+ | `pico_sdk` |
+
 ---
 
-## ⚡ Getting Started
+## 📚 Documentation
+
+Full technical documentation lives in [`docs/`](docs/README.md):
+
+| Guide | Description |
+| :--- | :--- |
+| **[Documentation Hub](docs/README.md)** | Complete index and mental model |
+| **[Architecture Overview](docs/ARCHITECTURE.md)** | System design, repository map, hardware contracts &amp; diagnostics |
+| **[Compiler Pipeline](docs/COMPILER_PIPELINE.md)** | Deep dive into Universal AST, `SemanticAnalyzer`, Symbol Table, IR &amp; target lowering |
+| **[Code Generation &amp; Backends](docs/CODE_GENERATION.md)** | Pluggable backends, dependency resolution, build manifests &amp; adding targets |
+| **[Reverse Parsing (C++ → Graph)](docs/REVERSE_PARSING.md)** | C++ lexer/parser, target &amp; component lifters, and graph synthesis |
+| **[`flowpkg` &amp; Component Packages](docs/FLOWPKG_AND_PACKAGES.md)** | `.flowpkg.json` (`flowpkg@1`), 22 built-in packages &amp; subflow overrides |
+| **[Extending &amp; Contributing](docs/CONTRIBUTING_AND_EXTENDING.md)** | Add boards, components, backends, and run verification tests |
+
+---
+
+## 🚀 Quick Start
 
 ### Prerequisites
-* [Node.js](https://nodejs.org/) (v18.x or later)
-* `npm`, `pnpm`, or `yarn`
+- [Node.js](https://nodejs.org/) v18 or later
+- `npm`, `pnpm`, or `yarn`
 
-### Installation
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/MaxonXOXO/Flow-programmer.git
-   cd Flow-programmer/Flow/flow-programmer
-   ```
-2. Install dependencies:
-   ```bash
-   npm install
-   ```
-3. Run the development server:
-   ```bash
-   npm run dev
-   ```
-4. Open [http://localhost:3000](http://localhost:3000) in your browser.
-
----
-
-## 🧪 Testing & Verification
-
-Flow-IDE maintains a strict automated test suite covering all hardware models, compiler backends, subflow lifecycles, and serialization contracts:
+### Run Locally
 
 ```bash
-# Run all automated test suites
-npx tsx scratch/test-target-aware-backends.ts
-npx tsx scratch/test-generic-board-renderer.ts
-npx tsx scratch/test-project-hardware-contract.ts
-npx tsx scratch/test-canonical-hardware-model.ts
-npx tsx scratch/test-subflow-override-persistence.ts
-npx tsx scratch/test-subflow-override-lifecycle.ts
-npx tsx scratch/test-canonical-package-contract.ts
-npx tsx scratch/test-project-manager.ts
+git clone https://github.com/MaxonXOXO/Flow-programmer.git
+cd Flow-programmer
+npm install
+npm run dev
+```
 
-# TypeScript Typecheck
+Open **`http://localhost:3000`** in your browser to launch Flow IDE.
+
+### Verify &amp; Typecheck
+
+```bash
 npx tsc --noEmit
+npx tsx scratch/test-compiler.ts
+npx tsx scratch/test-reverse-compiler.ts
+npx tsx scratch/test-target-aware-backends.ts
+npx tsx scratch/test-simulation-engine.ts
 ```
 
 ---
 
-## 🗺️ Roadmap & Architectural Phases
+## 🗺️ Future Roadmap
 
-- [x] **Phase 5A–5G**: Component Subflow Document Model, Unlock Flow, and Project Override Persistence
-- [x] **Phase 5H**: Canonical Package Manifest & Target-Aware Package Strategy
-- [x] **Phase 5I–5K**: Component Library Audit & Canonical Board/MCU/Target Pin Capability Model
-- [x] **Phase 5L**: Project Hardware Contract (`hardware: { boardId, targetId }`) & Generic `BoardNode` Renderer
-- [x] **Phase 5M**: Pluggable `CompilerBackend` Architecture & Multi-Target Code Generation (Arduino + ESP32)
-- [ ] **Phase 6A**: Level 1 Component Library Migration (LDR, Water, MQ Gas, Soil, LED, Relay, Buzzer)
-- [ ] **Phase 6B**: Level 2 Component Migration (PIR, IR Obstacle, Vibration, Push Button, Flame Sensor, L298N, L293D)
-- [ ] **Phase 7**: Package Manager & Component Store
+- [x] **Core Platform**: Hardware Schema Designer, Logic Flow Editor, Whitebox Subflow Overrides, Virtual Simulation Engine
+- [x] **Compiler &amp; Reverse Pipeline**: Universal AST, Semantic Analyzer, Canonical IR, Target Lowering, Bidirectional C++ Sync (`decompile()`)
+- [x] **Multi-Target Backends**: Arduino Uno/Mega, ESP32 (LEDC PWM), ESP8266, STM32, Raspberry Pi Pico, Generic C++
+- [ ] **Dedicated Windows Desktop App**: Native installer with bundled toolchain discovery, USB/serial flashing, and offline project management
+- [ ] **Dedicated macOS Desktop App**: Native Apple Silicon &amp; Intel `.dmg` build with seamless serial port &amp; Arduino CLI integration
+- [ ] **Linux Desktop Packaging**: AppImage / `.deb` releases for classrooms and labs
+- [ ] **Expanded Embedded Frameworks**: Native ESP-IDF, STM32 HAL, and Zephyr RTOS codegen backends
+- [ ] **Live Hardware Debugging &amp; Serial Plotter**: Real-time waveform graphing and bidirectional board telemetry
+- [ ] **Community `.flowpkg` Package Registry**: Browse, share, and install educator-verified sensors and reusable subflows
+- [ ] **Classroom &amp; Curriculum Mode**: Guided interactive labs and step-by-step embedded electronics lessons
+- [ ] **More Features**: Expanded sensor/actuator catalog, collaborative project sharing, and automated wiring hints
 
 ---
+
+## 🤝 Contributing
+
+Contributions are welcome! Check out **[Extending &amp; Contributing](docs/CONTRIBUTING_AND_EXTENDING.md)** to learn how to add boards, component packages, or compiler backends.
 
 ## 📄 License
 
-This project is licensed under the MIT License — see the LICENSE file for details.
+Flow IDE is open source software licensed under the **MIT License**.
