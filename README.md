@@ -10,7 +10,7 @@
     <img src="https://img.shields.io/badge/Open%20Source-IDE-0ea5e9?style=for-the-badge" alt="Open Source IDE" />
     <img src="https://img.shields.io/github/actions/workflow/status/MaxonXOXO/Flow-programmer/ci.yml?branch=master&amp;label=CI&amp;style=for-the-badge" alt="CI Status" />
     <img src="https://img.shields.io/badge/License-MIT-10b981?style=for-the-badge" alt="MIT License" />
-    <img src="https://img.shields.io/badge/Targets-6%20MCU%20Boards-6366f1?style=for-the-badge" alt="6 MCU Boards" />
+    <img src="https://img.shields.io/badge/Targets-3%20UI%20Boards%20(6%20Defs)-6366f1?style=for-the-badge" alt="3 UI Boards (6 definitions in repo)" />
     <img src="https://img.shields.io/badge/Packages-22%20Components-f59e0b?style=for-the-badge" alt="22 Component Packages" />
     <img src="https://img.shields.io/badge/TypeScript-Next.js%2016-111827?style=for-the-badge" alt="TypeScript and Next.js" />
   </p>
@@ -78,7 +78,7 @@ There is a massive gap for **students, educators, and hobbyists** learning embed
     <td width="50%" valign="top">
       <h3>🔌 Data-Driven Hardware Schema Designer</h3>
       <p>Visually wire physical electronics to canonical PCB definitions powered by <code>BoardNode</code>. Automatic semantic badges for <strong>PWM</strong>, <strong>ADC</strong>, <strong>DAC</strong>, <strong>I2C</strong>, <strong>SPI</strong>, <strong>UART</strong>, <strong>Power</strong>, and <strong>GND</strong>.</p>
-      <p><sub>Supports <strong>Arduino Uno</strong>, <strong>Arduino Mega 2560</strong>, <strong>ESP32 DevKitC</strong>, <strong>NodeMCU V2 (ESP8266)</strong>, <strong>STM32 BluePill</strong>, and <strong>Raspberry Pi Pico (RP2040)</strong>.</sub></p>
+      <p><sub>UI currently supports <strong>Arduino Uno</strong>, <strong>ESP32 DevKitC</strong>, and <strong>NodeMCU V2 (ESP8266)</strong>. Board and target definitions for <strong>Arduino Mega 2560</strong>, <strong>STM32 BluePill</strong>, and <strong>Raspberry Pi Pico (RP2040)</strong> also exist in the repo and are not yet enabled in the UI selector.</sub></p>
     </td>
     <td width="50%" valign="top">
       <h3>🔁 Logic Flowchart Editor &amp; Control Flow</h3>
@@ -100,7 +100,7 @@ There is a massive gap for **students, educators, and hobbyists** learning embed
   <tr>
     <td width="50%" valign="top">
       <h3>⚡ Multi-Target C++ Code Generation</h3>
-      <p>Pluggable <code>CompilerBackend</code> registry targeting <strong>Arduino AVR</strong>, <strong>ESP32</strong> (with automatic <strong>LEDC PWM</strong> lowering), <strong>ESP8266</strong>, <strong>STM32</strong>, <strong>Raspberry Pi Pico SDK</strong>, and <strong>Generic C++</strong> — plus automatic <code>platformio.ini</code> &amp; <code>sketch.yaml</code> build manifests.</p>
+      <p>Pluggable <code>CompilerBackend</code> registry with active UI targets for <strong>Arduino AVR (Uno)</strong>, <strong>ESP32</strong> (with automatic <strong>LEDC PWM</strong> lowering), and <strong>ESP8266</strong> — plus in-repo backend/target definitions for <strong>Mega 2560</strong>, <strong>STM32</strong>, <strong>Raspberry Pi Pico SDK</strong>, and <strong>Generic C++</strong>, and automatic <code>platformio.ini</code> &amp; <code>sketch.yaml</code> build manifests.</p>
     </td>
     <td width="50%" valign="top">
       <h3>🔄 Bidirectional Reverse Parsing (C++ → Graph)</h3>
@@ -201,14 +201,14 @@ flowchart LR
 
 ### Supported Boards &amp; Targets
 
-| Board | MCU | Architecture | Backend Target |
-| :--- | :--- | :--- | :--- |
-| **Arduino Uno** | ATmega328P | AVR (8-bit) | `arduino_uno` |
-| **Arduino Mega 2560** | ATmega2560 | AVR (8-bit) | `arduino_mega` |
-| **ESP32 DevKitC** | ESP32-WROOM-32 | Xtensa LX6 Dual-Core | `esp32_arduino` |
-| **NodeMCU V2** | ESP8266EX | Tensilica LX106 | `esp8266_arduino` |
-| **STM32 BluePill** | STM32F103C8T6 | ARM Cortex-M3 | `stm32_arduino` |
-| **Raspberry Pi Pico** | RP2040 | Dual ARM Cortex-M0+ | `pico_sdk` |
+| Board | MCU | Architecture | Backend Target | Status |
+| :--- | :--- | :--- | :--- | :--- |
+| **Arduino Uno** | ATmega328P | AVR (8-bit) | `arduino_uno` | Supported in UI |
+| **ESP32 DevKitC** | ESP32-WROOM-32 | Xtensa LX6 Dual-Core | `esp32_arduino` | Supported in UI |
+| **NodeMCU V2** | ESP8266EX | Tensilica LX106 | `esp8266_arduino` | Supported in UI |
+| **Arduino Mega 2560** | ATmega2560 | AVR (8-bit) | `arduino_mega` | Repo definition only (not in UI yet) |
+| **STM32 BluePill** | STM32F103C8T6 | ARM Cortex-M3 | `stm32_arduino` | Repo definition only (not in UI yet) |
+| **Raspberry Pi Pico** | RP2040 | Dual ARM Cortex-M0+ | `pico_sdk` | Repo definition only (not in UI yet) |
 
 ---
 
@@ -258,7 +258,8 @@ npm test
 
 - [x] **Core Platform**: Hardware Schema Designer, Logic Flow Editor, Whitebox Subflow Overrides, Virtual Simulation Engine
 - [x] **Compiler &amp; Reverse Pipeline**: Universal AST, Semantic Analyzer, Canonical IR, Target Lowering, Bidirectional C++ Sync (`decompile()`)
-- [x] **Multi-Target Backends**: Arduino Uno/Mega, ESP32 (LEDC PWM), ESP8266, STM32, Raspberry Pi Pico, Generic C++
+- [x] **Active UI Targets**: Arduino Uno, ESP32 (LEDC PWM), and NodeMCU V2 (ESP8266)
+- [ ] **Enable Remaining In-Repo Targets**: Wire up and test Arduino Mega 2560, STM32 BluePill, and Raspberry Pi Pico (RP2040) in the UI selector and hardware assets
 - [ ] **Dedicated Windows Desktop App**: Native installer with bundled toolchain discovery, USB/serial flashing, and offline project management
 - [ ] **Dedicated macOS Desktop App**: Native Apple Silicon &amp; Intel `.dmg` build with seamless serial port &amp; Arduino CLI integration
 - [ ] **Linux Desktop Packaging**: AppImage / `.deb` releases for classrooms and labs
