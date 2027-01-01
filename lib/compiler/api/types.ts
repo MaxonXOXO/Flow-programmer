@@ -3,6 +3,9 @@ import type { CompilerDiagnostic } from '../diagnostics/types';
 import type { IRProgram, LoweredIRProgram } from '../ir/types';
 import type { ResolvedDependencies } from '../dependencies/types';
 import type { ProjectBuildManifest } from '../build/types';
+import type { SourceMapEntry } from '../backend/types';
+
+export type { SourceMapEntry };
 
 export interface GraphNodePayload {
   nodeType?: string;
@@ -92,6 +95,7 @@ export interface CompileRequest {
 export interface CompileGeneratedCode {
   main: string;
   files: Record<string, string>;
+  sourceMap?: SourceMapEntry[];
 }
 
 export interface CompileResult {

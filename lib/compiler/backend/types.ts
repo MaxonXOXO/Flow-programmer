@@ -3,9 +3,17 @@ import type { ProgramNode } from '../ast/ast';
 import type { ResolvedDependencies } from '../dependencies/types';
 import type { LoweredIRProgram } from '../ir/types';
 
+export interface SourceMapEntry {
+  nodeId: string;
+  startLine: number; // 1-based inclusive
+  endLine: number;   // 1-based inclusive
+  section?: 'setup' | 'loop' | 'function' | 'global';
+}
+
 export interface GeneratedCode {
   main: string;
   files: Record<string, string>;
+  sourceMap?: SourceMapEntry[];
 }
 
 export interface BackendContext {

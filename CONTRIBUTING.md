@@ -29,13 +29,11 @@ Open `http://localhost:3000` in your browser.
    ```bash
    npx tsc --noEmit
    ```
-3. Run the relevant automated test suites under `scratch/`:
+3. Run the automated test suite:
    ```bash
-   npx --yes tsx scratch/test-compiler.ts
-   npx --yes tsx scratch/test-reverse-compiler.ts
-   npx --yes tsx scratch/test-target-aware-backends.ts
-   npx --yes tsx scratch/test-simulation-engine.ts
+   npm test
    ```
+   (When generated code output intentionally changes, update golden snapshots with `npm run test:update` and review the `.ino` diff in your pull request.)
 4. Keep commits focused and descriptive. For UI changes, include a screenshot or short GIF in the PR description.
 
 ## Code of Conduct

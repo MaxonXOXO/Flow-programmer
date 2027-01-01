@@ -27,9 +27,5 @@ jobs:
       - name: TypeScript type check
         run: npx tsc --noEmit
 
-      - name: Run core compiler & runtime tests
-        run: |
-          npx --yes tsx scratch/test-compiler.ts
-          npx --yes tsx scratch/test-reverse-compiler.ts
-          npx --yes tsx scratch/test-target-aware-backends.ts
-          npx --yes tsx scratch/test-simulation-engine.ts
+      - name: Run test suite
+        run: npm test

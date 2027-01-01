@@ -9,6 +9,7 @@ import { isBoardSchemaNode } from '@/store/nodeIdentity'
 import { GripHorizontal } from 'lucide-react'
 import { ComponentDefinition } from '@/lib/registry/components/types'
 import { getComponentPackageIcon } from '@/lib/registry/components/componentIcon'
+import { deduplicatePinsById } from '@/lib/registry/nodeParamUtils'
 
 const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect
 
@@ -48,7 +49,8 @@ export default function ComponentNode(props: NodeProps) {
 
   const label = definition ? definition.name : (data.label as string)
   const componentType = definition ? definition.category : (data.componentType as string)
-  const pins = definition ? definition.pins : (data.pins as { id: string, label: string }[] || [])
+  const rawPins = definition ? definition.pins : (data.pins as { id: string, label: string }[] || [])
+  const pins = deduplicatePinsById(rawPins)
   const params = data.params as Record<string, string> | undefined
 
   const styles = categoryStyles[componentType] || categoryStyles.sensor

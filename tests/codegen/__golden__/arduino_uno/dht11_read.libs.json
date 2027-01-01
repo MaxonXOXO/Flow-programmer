@@ -1,0 +1,6 @@
+[
+  {
+    "name": "adafruit/DHT sensor library",
+    "source": "dht11"
+  }
+]

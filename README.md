@@ -249,10 +249,7 @@ Open **`http://localhost:3000`** in your browser to launch Flow IDE.
 
 ```bash
 npx tsc --noEmit
-npx tsx scratch/test-compiler.ts
-npx tsx scratch/test-reverse-compiler.ts
-npx tsx scratch/test-target-aware-backends.ts
-npx tsx scratch/test-simulation-engine.ts
+npm test
 ```
 
 ---

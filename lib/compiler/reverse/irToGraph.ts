@@ -827,9 +827,10 @@ export function irToGraphs(ir: IRProgram): SynthesizedGraphs {
 
   const userFunctionNames = new Set(ir.functions.map((f) => f.name));
 
-  // 2. Main Flow Graph
+  // 2. Main Flow Graph (include global/setup VarDecls before loop body so initializations aren't dropped)
+  const setupVarDecls = ir.setup.filter((stmt) => stmt.kind === 'VarDecl');
   const mainBuilder = new FlowGraphBuilder(userFunctionNames, componentByInstance);
-  const flow = mainBuilder.build(ir.loop);
+  const flow = mainBuilder.build([...setupVarDecls, ...ir.loop]);
 
   // 3. Native Function Definition nodes (on Main Flow) + SubFlows keyed by fnNodeId
   const subFlows: Record<string, { nodes: PositionedGraphNode[]; edges: GraphEdgeData[] }> = {};

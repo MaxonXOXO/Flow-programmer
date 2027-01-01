@@ -62,15 +62,22 @@ export default function CodePanel({ onClose }: { onClose?: () => void }) {
     setFlowEdges,
     setSchemaNodes,
     setSchemaEdges,
+    selectedNodeId,
+    setSelectedNode,
     focusNodeOnCanvas,
     openDocument,
     setActiveDocument,
   } = useFlowStore()
 
   const containerRef = useRef<HTMLDivElement>(null)
+  const mainEditorRef = useRef<any>(null)
+  const monacoRef = useRef<any>(null)
+  const decorationsRef = useRef<string[]>([])
+  const sourceMapRef = useRef<Array<{ nodeId: string; startLine: number; endLine: number }>>([])
   const [isCompactToolbar, setIsCompactToolbar] = useState(false)
   const [compileResult, setCompileResult] = useState<CompileResult | null>(null)
   const [reverseDiagnostics, setReverseDiagnostics] = useState<CompilerDiagnostic[]>([])
+  const [verifyDiagnostics, setVerifyDiagnostics] = useState<CompilerDiagnostic[]>([])
   const [syncBanner, setSyncBanner] = useState<{ text: string; isError: boolean } | null>(null)
   const [showFileTree, setShowFileTree] = useState(true)
   const [showManifestFiles, setShowManifestFiles] = useState(false)
@@ -129,6 +136,7 @@ export default function CodePanel({ onClose }: { onClose?: () => void }) {
     const result = compile(request)
     setCompileResult(result)
     setReverseDiagnostics([])
+    setVerifyDiagnostics([])
 
     if (result.generatedCode) {
       setGeneratedSketch({
@@ -149,9 +157,78 @@ export default function CodePanel({ onClose }: { onClose?: () => void }) {
     }
   }, [runCompile])
 
+  const resolveCanvasNodeId = useCallback(
+    (rawNodeId: string): string | null => {
+      if (!rawNodeId) return null
+      if (flowNodes.some((n) => n.id === rawNodeId)) return rawNodeId
+      if (schemaNodes.some((n) => n.id === rawNodeId)) return rawNodeId
+      for (const sfId of Object.keys(subFlows)) {
+        if (subFlows[sfId].nodes.some((n) => n.id === rawNodeId)) return rawNodeId
+      }
+      // Expanded component subflow statements use `${componentNodeId}_${innerNodeId}`
+      const prefixFlow = flowNodes.find((n) => rawNodeId.startsWith(`${n.id}_`))
+      if (prefixFlow) return prefixFlow.id
+      const prefixSchema = schemaNodes.find((n) => rawNodeId.startsWith(`${n.id}_`))
+      if (prefixSchema) return prefixSchema.id
+      return null
+    },
+    [flowNodes, schemaNodes, subFlows]
+  )
+
+  const resolveCanvasNodeIdRef = useRef(resolveCanvasNodeId)
+  useEffect(() => {
+    resolveCanvasNodeIdRef.current = resolveCanvasNodeId
+  }, [resolveCanvasNodeId])
+
+  useEffect(() => {
+    sourceMapRef.current = compileResult?.generatedCode?.sourceMap || []
+  }, [compileResult])
+
+  // Canvas → Code highlight
+  useEffect(() => {
+    const editor = mainEditorRef.current
+    const monaco = monacoRef.current
+    if (!editor || !monaco || activeTab !== 'ino') return
+
+    const sourceMap = compileResult?.generatedCode?.sourceMap || []
+    if (!selectedNodeId || sourceMap.length === 0) {
+      decorationsRef.current = editor.deltaDecorations(decorationsRef.current, [])
+      return
+    }
+
+    const matches = sourceMap.filter(
+      (entry) =>
+        entry.nodeId === selectedNodeId ||
+        entry.nodeId.startsWith(`${selectedNodeId}_`)
+    )
+
+    if (matches.length === 0) {
+      decorationsRef.current = editor.deltaDecorations(decorationsRef.current, [])
+      return
+    }
+
+    decorationsRef.current = editor.deltaDecorations(
+      decorationsRef.current,
+      matches.map((entry) => ({
+        range: new monaco.Range(entry.startLine, 1, entry.endLine, 1),
+        options: {
+          isWholeLine: true,
+          className: 'flow-node-code-highlight',
+          glyphMarginClassName: 'flow-node-code-glyph',
+        },
+      }))
+    )
+
+    editor.revealLineInCenterIfOutsideViewport(matches[0].startLine)
+  }, [selectedNodeId, compileResult, activeTab])
+
   const diagnostics = useMemo(
-    () => [...(compileResult?.diagnostics || []), ...reverseDiagnostics],
-    [compileResult, reverseDiagnostics]
+    () => [
+      ...(compileResult?.diagnostics || []),
+      ...reverseDiagnostics,
+      ...verifyDiagnostics,
+    ],
+    [compileResult, reverseDiagnostics, verifyDiagnostics]
   )
   const errorCount = diagnostics.filter((d) => d.severity === 'error').length
   const warningCount = diagnostics.filter((d) => d.severity === 'warning').length
@@ -416,6 +493,36 @@ export default function CodePanel({ onClose }: { onClose?: () => void }) {
         })
       } else {
         const combined = [data.stdout, data.stderr].filter(Boolean).join('\n').trim()
+        if (data.success) {
+          setVerifyDiagnostics([])
+        } else if (combined) {
+          const parsedVerifyDiags: CompilerDiagnostic[] = []
+          const sm = compileResult?.generatedCode?.sourceMap || []
+          const diagRegex = /sketch\.ino:(\d+):(\d+):\s*(error|warning):\s*(.+)/g
+          let m: RegExpExecArray | null
+          while ((m = diagRegex.exec(combined)) !== null) {
+            const lineNum = parseInt(m[1], 10)
+            const severity: 'error' | 'warning' = m[3] === 'warning' ? 'warning' : 'error'
+            const message = m[4].trim()
+            const candidates = sm.filter(
+              (entry) => entry.startLine <= lineNum && lineNum <= entry.endLine
+            )
+            candidates.sort(
+              (a, b) => (a.endLine - a.startLine) - (b.endLine - b.startLine)
+            )
+            const matchedNodeId = candidates[0]
+              ? resolveCanvasNodeId(candidates[0].nodeId) || candidates[0].nodeId
+              : undefined
+            parsedVerifyDiags.push({
+              code: severity === 'warning' ? 'ARDUINO_CLI_WARNING' : 'ARDUINO_CLI_ERROR',
+              severity,
+              stage: 'backend',
+              message: `sketch.ino:${lineNum}: ${message}`,
+              ...(matchedNodeId ? { source: { nodeId: matchedNodeId } } : {}),
+            })
+          }
+          setVerifyDiagnostics(parsedVerifyDiags)
+        }
         setBuildOutput({
           status: data.success ? 'ok' : 'error',
           title: data.success ? 'Verify succeeded' : 'Verify failed',
@@ -1025,12 +1132,35 @@ export default function CodePanel({ onClose }: { onClose?: () => void }) {
                       : '')
                   }
                   onChange={(val) => setGeneratedSketch((prev) => ({ ...prev, main: val || '' }))}
+                  onMount={(editor, monaco) => {
+                    mainEditorRef.current = editor
+                    monacoRef.current = monaco
+                    editor.onMouseDown((e: any) => {
+                      const lineNumber = e?.target?.position?.lineNumber
+                      if (!lineNumber) return
+                      const sm = sourceMapRef.current
+                      if (!sm || sm.length === 0) return
+                      const candidates = sm.filter(
+                        (entry) => entry.startLine <= lineNumber && lineNumber <= entry.endLine
+                      )
+                      if (candidates.length === 0) return
+                      candidates.sort(
+                        (a, b) => (a.endLine - a.startLine) - (b.endLine - b.startLine)
+                      )
+                      const resolved = resolveCanvasNodeIdRef.current(candidates[0].nodeId)
+                      if (resolved) {
+                        setSelectedNode(resolved)
+                        focusNodeOnCanvas(resolved)
+                      }
+                    })
+                  }}
                   options={{
                     fontSize: 12,
                     fontFamily: 'var(--font-mono)',
                     minimap: { enabled: true },
                     scrollBeyondLastLine: false,
                     lineNumbers: 'on',
+                    glyphMargin: true,
                     padding: { top: 12 },
                     cursorBlinking: 'smooth',
                   }}

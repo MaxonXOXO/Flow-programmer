@@ -41,35 +41,31 @@ See the 3-step guide in **[Code Generation & Backends](CODE_GENERATION.md#how-to
 
 ## Running Verification & Type Checks
 
-Flow IDE includes automated verification suites under `scratch/` covering the compiler pipeline, hardware contracts, reverse compiler, package resolver, simulation engine, and subflow overrides:
+Flow IDE uses **Vitest** to run all regression suites under `tests/` (including legacy `tests/test-*.ts` scripts, golden-file codegen snapshots, and round-trip tests):
 
 ```bash
 # TypeScript type check
 npx tsc --noEmit
 
-# Core compiler & architecture tests
-npx tsx scratch/test-adr001-core-stack.ts
-npx tsx scratch/test-compiler.ts
-npx tsx scratch/test-compiler-hardening.ts
-npx tsx scratch/test-reverse-compiler.ts
-npx tsx scratch/test-target-aware-backends.ts
-npx tsx scratch/test-simulation-engine.ts
+# Full test suite (CI runs this)
+npm test
 
-# Hardware & project contract tests
-npx tsx scratch/test-canonical-hardware-model.ts
-npx tsx scratch/test-project-hardware-contract.ts
-npx tsx scratch/test-generic-board-renderer.ts
-npx tsx scratch/test-project-manager.ts
+# Watch mode during development
+npm run test:watch
 
-# Packages & subflows
-npx tsx scratch/test-canonical-package-contract.ts
-npx tsx scratch/test-package-resolver-hardening.ts
-npx tsx scratch/test-subflow-override-lifecycle.ts
-npx tsx scratch/test-subflow-override-persistence.ts
+# Update golden-file snapshots after intentional codegen changes
+npm run test:update
+
+# Run an individual legacy suite directly
+npx tsx tests/test-compiler.ts
 
 # Optional: Arduino CLI verification (if arduino-cli is installed)
 npm run test:arduino-cli
 ```
+
+### Golden Codegen Tests
+
+`tests/codegen/golden.test.ts` compiles representative fixtures across all supported board/target pairs and compares the output against committed `.ino` (plus `.files.json` / `.libs.json`) snapshots in `tests/codegen/__golden__/`. When a change intentionally alters generated code, run `npm run test:update` and carefully review every `.ino` diff in your PR.
 
 ---
 
@@ -78,4 +74,4 @@ npm run test:arduino-cli
 - Keep compiler changes deterministic and stateless inside `lib/compiler/`.
 - Prefer emitting structured `CompilerDiagnostic` entries over silent fallbacks or swallowed errors.
 - Avoid mentioning third-party sponsorship or external grant programs in source code or documentation.
-- Run `npx tsc --noEmit` and relevant `scratch/` tests before opening a pull request.
+- Run `npx tsc --noEmit` and `npm test` before opening a pull request.

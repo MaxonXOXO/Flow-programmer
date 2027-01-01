@@ -13,7 +13,7 @@ Describe what this PR changes and why.
 ## Verification Checklist
 
 - [ ] `npx tsc --noEmit` passes with no errors
-- [ ] Relevant `scratch/` test suites pass
+- [ ] `npm test` passes with no errors
 - [ ] UI changes include a screenshot or short GIF (if applicable)
 - [ ] Documentation updated if behavior or APIs changed
 

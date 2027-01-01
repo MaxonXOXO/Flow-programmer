@@ -40,6 +40,7 @@ export type ParsedStmt =
       kind: 'VarDecl';
       typeName: string;
       name: string;
+      isConst?: boolean;
       init?: ParsedExpr;
       constructorArgs?: ParsedExpr[];
       line: number;
@@ -79,6 +80,7 @@ export interface ParsedGlobalDecl {
   typeName: string;
   name: string;
   isReference?: boolean;
+  isConst?: boolean;
   constructorArgs?: ParsedExpr[];
   initializer?: ParsedExpr;
   line: number;

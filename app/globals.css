@@ -120,6 +120,19 @@ select:focus:not(:focus-visible) {
   background: rgba(15, 23, 42, 0.18);
 }
 
+/* ── Node ↔ Code Source Map Highlighting ─────────────────────────────────── */
+.flow-node-code-highlight {
+  background: color-mix(in srgb, var(--color-accent) 16%, transparent) !important;
+  border-left: 2px solid var(--color-accent);
+}
+
+.flow-node-code-glyph {
+  background: var(--color-accent);
+  width: 3px !important;
+  margin-left: 3px;
+  border-radius: 2px;
+}
+
 [data-theme="light"] ::-webkit-scrollbar-thumb:hover {
   background: rgba(15, 23, 42, 0.3);
 }

@@ -48,6 +48,7 @@ const CPP_KEYWORDS = new Set([
   'size_t',
   'String',
   'const',
+  'constexpr',
   'static',
   'if',
   'else',
@@ -80,6 +81,7 @@ const TYPE_KEYWORDS = new Set([
   'size_t',
   'String',
   'const',
+  'constexpr',
   'static',
 ]);
 
@@ -170,13 +172,20 @@ function lexCppSource(
         });
         continue;
       }
+      // Ignore function-like macros such as `#define ADD(a, b) ((a) + (b))`
+      if (/^define\s+[a-zA-Z_][a-zA-Z0-9_]*\(/.test(trimmed)) {
+        continue;
+      }
       const defMatch = trimmed.match(/^define\s+([a-zA-Z_][a-zA-Z0-9_]*)\s+(.*)$/);
       if (defMatch) {
-        defines.push({
-          name: defMatch[1],
-          value: defMatch[2].trim(),
-          line: startLine,
-        });
+        const cleanedValue = stripDirectiveComments(defMatch[2]).trim();
+        if (cleanedValue) {
+          defines.push({
+            name: defMatch[1],
+            value: cleanedValue,
+            line: startLine,
+          });
+        }
       }
       continue;
     }
@@ -305,8 +314,81 @@ function parseNumericToken(raw: string): { value: number; valueType: 'int' | 'fl
   return { value: parseInt(raw, 10), valueType: 'int' };
 }
 
+function stripDirectiveComments(raw: string): string {
+  let out = '';
+  let inSingle = false;
+  let inDouble = false;
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    const next = raw[i + 1];
+    if (inSingle) {
+      out += ch;
+      if (ch === '\\' && next !== undefined) {
+        out += next;
+        i++;
+      } else if (ch === "'") {
+        inSingle = false;
+      }
+      continue;
+    }
+    if (inDouble) {
+      out += ch;
+      if (ch === '\\' && next !== undefined) {
+        out += next;
+        i++;
+      } else if (ch === '"') {
+        inDouble = false;
+      }
+      continue;
+    }
+    if (ch === "'") {
+      inSingle = true;
+      out += ch;
+      continue;
+    }
+    if (ch === '"') {
+      inDouble = true;
+      out += ch;
+      continue;
+    }
+    if (ch === '/' && next === '/') {
+      break;
+    }
+    if (ch === '/' && next === '*') {
+      i += 2;
+      while (i < raw.length - 1 && !(raw[i] === '*' && raw[i + 1] === '/')) {
+        i++;
+      }
+      if (i < raw.length - 1) i++; // skip '/'
+      out += ' ';
+      continue;
+    }
+    out += ch;
+  }
+  return out;
+}
+
+function stripOuterParens(raw: string): string {
+  let s = raw.trim();
+  while (s.startsWith('(') && s.endsWith(')')) {
+    let depth = 0;
+    let wrapsWhole = true;
+    for (let i = 0; i < s.length; i++) {
+      if (s[i] === '(') depth++;
+      else if (s[i] === ')') depth--;
+      if (depth === 0 && i < s.length - 1) {
+        wrapsWhole = false;
+        break;
+      }
+    }
+    if (!wrapsWhole || depth !== 0) break;
+    s = s.slice(1, -1).trim();
+  }
+  return s;
+}
+
 function parseMacroValue(raw: string, line: number): ParsedExpr {
-  const trimmed = raw.trim();
+  const trimmed = stripOuterParens(raw);
   if (/^0x[0-9a-fA-F]+$/i.test(trimmed)) {
     return { kind: 'Literal', value: parseInt(trimmed, 16), valueType: 'int', raw: trimmed, line };
   }
@@ -328,41 +410,61 @@ function parseMacroValue(raw: string, line: number): ParsedExpr {
   return { kind: 'Identifier', name: trimmed, line };
 }
 
-function substituteMacrosInExpr(expr: ParsedExpr, defines: Map<string, string>): ParsedExpr {
+function substituteMacrosInExpr(
+  expr: ParsedExpr,
+  defines: Map<string, string>,
+  visited: Set<string> = new Set()
+): ParsedExpr {
   switch (expr.kind) {
     case 'Identifier': {
-      const mapped = defines.get(expr.name);
-      if (mapped !== undefined && mapped !== expr.name) {
-        return parseMacroValue(mapped, expr.line);
+      let cur = expr.name;
+      const seen = new Set(visited);
+      let resolved: string | undefined;
+      let steps = 0;
+      while (steps < 16) {
+        const mapped = defines.get(cur);
+        if (mapped === undefined || seen.has(cur)) break;
+        seen.add(cur);
+        resolved = mapped;
+        const stripped = stripOuterParens(mapped);
+        if (stripped === cur || !defines.has(stripped)) {
+          resolved = stripped;
+          break;
+        }
+        cur = stripped;
+        steps++;
+      }
+      if (resolved !== undefined && resolved !== expr.name) {
+        return parseMacroValue(resolved, expr.line);
       }
       return expr;
     }
     case 'MemberAccess':
       return {
         ...expr,
-        object: substituteMacrosInExpr(expr.object, defines),
+        object: substituteMacrosInExpr(expr.object, defines, visited),
       };
     case 'Binary':
       return {
         ...expr,
-        left: substituteMacrosInExpr(expr.left, defines),
-        right: substituteMacrosInExpr(expr.right, defines),
+        left: substituteMacrosInExpr(expr.left, defines, visited),
+        right: substituteMacrosInExpr(expr.right, defines, visited),
       };
     case 'Unary':
       return {
         ...expr,
-        operand: substituteMacrosInExpr(expr.operand, defines),
+        operand: substituteMacrosInExpr(expr.operand, defines, visited),
       };
     case 'Call':
       return {
         ...expr,
-        args: expr.args.map((a) => substituteMacrosInExpr(a, defines)),
+        args: expr.args.map((a) => substituteMacrosInExpr(a, defines, visited)),
       };
     case 'MethodCall':
       return {
         ...expr,
-        object: substituteMacrosInExpr(expr.object, defines),
-        args: expr.args.map((a) => substituteMacrosInExpr(a, defines)),
+        object: substituteMacrosInExpr(expr.object, defines, visited),
+        args: expr.args.map((a) => substituteMacrosInExpr(a, defines, visited)),
       };
     default:
       return expr;
@@ -465,11 +567,14 @@ class CppRecursiveParser {
     return t.type === 'KEYWORD' && TYPE_KEYWORDS.has(t.value);
   }
 
-  private readTypeName(): { typeName: string; isReference: boolean } {
+  private readTypeName(): { typeName: string; isReference: boolean; isConst: boolean } {
     const parts: string[] = [];
+    let isConst = false;
     while (this.peek().type === 'KEYWORD' && TYPE_KEYWORDS.has(this.peek().value)) {
       const tok = this.advance();
-      if (tok.value !== 'const' && tok.value !== 'static') {
+      if (tok.value === 'const' || tok.value === 'constexpr') {
+        isConst = true;
+      } else if (tok.value !== 'static') {
         parts.push(tok.value);
       }
     }
@@ -483,7 +588,103 @@ class CppRecursiveParser {
     if (this.match('OP', '*')) {
       parts.push('*');
     }
-    return { typeName: parts.join(' '), isReference };
+    return { typeName: parts.join(' '), isReference, isConst };
+  }
+
+  private parseTopLevelEnum(globals: ParsedGlobalDecl[]): void {
+    this.expect('IDENT', 'enum');
+    // Optional enum tag name (e.g. `enum Pins { ... }`)
+    if (this.peek().type === 'IDENT') {
+      this.advance();
+    }
+    this.expect('PUNCT', '{');
+    let nextValue: number | undefined = 0;
+    while (this.peek().type !== 'EOF' && !(this.peek().type === 'PUNCT' && this.peek().value === '}')) {
+      const nameTok = this.expect('IDENT');
+      let initializer: ParsedExpr;
+      if (this.match('OP', '=')) {
+        const valExpr = this.parseExpression();
+        initializer = valExpr;
+        if (valExpr.kind === 'Literal' && valExpr.valueType === 'int' && typeof valExpr.value === 'number') {
+          nextValue = valExpr.value + 1;
+        } else if (
+          valExpr.kind === 'Unary' &&
+          valExpr.op === '-' &&
+          valExpr.operand.kind === 'Literal' &&
+          valExpr.operand.valueType === 'int' &&
+          typeof valExpr.operand.value === 'number'
+        ) {
+          nextValue = -valExpr.operand.value + 1;
+        } else {
+          nextValue = undefined;
+        }
+      } else {
+        const autoVal = nextValue ?? 0;
+        initializer = {
+          kind: 'Literal',
+          value: autoVal,
+          valueType: 'int',
+          raw: String(autoVal),
+          line: nameTok.line,
+        };
+        nextValue = autoVal + 1;
+      }
+      globals.push({
+        typeName: 'const int',
+        name: nameTok.value,
+        isConst: true,
+        initializer,
+        line: nameTok.line,
+      });
+      if (!this.match('PUNCT', ',')) break;
+    }
+    this.expect('PUNCT', '}');
+    this.match('PUNCT', ';');
+  }
+
+  private parseGlobalDeclaratorTail(
+    globals: ParsedGlobalDecl[],
+    typeName: string,
+    isReference: boolean,
+    isConst: boolean,
+    nameTok: Token,
+    line: number
+  ): void {
+    // Global object constructor: Type name(arg1, arg2)
+    if (this.match('PUNCT', '(')) {
+      const constructorArgs = this.parseArgList();
+      this.expect('PUNCT', ')');
+      globals.push({
+        typeName,
+        name: nameTok.value,
+        isReference,
+        isConst,
+        constructorArgs,
+        line,
+      });
+      return;
+    }
+    // Global initialized declaration: Type name = expr
+    if (this.match('OP', '=')) {
+      const initializer = this.parseExpression();
+      globals.push({
+        typeName,
+        name: nameTok.value,
+        isReference,
+        isConst,
+        initializer,
+        line,
+      });
+      return;
+    }
+    // Default-constructed global: Servo servo1
+    globals.push({
+      typeName,
+      name: nameTok.value,
+      isReference,
+      isConst,
+      line,
+    });
   }
 
   public parseTopLevel(): { globals: ParsedGlobalDecl[]; functions: ParsedFunction[] } {
@@ -492,9 +693,15 @@ class CppRecursiveParser {
 
     while (this.peek().type !== 'EOF') {
       try {
+        // Simple top-level enum declaration: enum [Name] { A = 1, B, C = 5 };
+        if (this.peek().type === 'IDENT' && this.peek().value === 'enum') {
+          this.parseTopLevelEnum(globals);
+          continue;
+        }
+
         if (this.isTypeStart() || (this.peek().type === 'IDENT' && (this.peek(1).type === 'IDENT' || (this.peek(1).type === 'OP' && (this.peek(1).value === '&' || this.peek(1).value === '*'))))) {
           const line = this.peek().line;
-          const { typeName, isReference } = this.readTypeName();
+          const { typeName, isReference, isConst } = this.readTypeName();
           const nameTok = this.expect('IDENT');
 
           // Function definition
@@ -519,40 +726,55 @@ class CppRecursiveParser {
               // Global object constructor: Type name(arg1, arg2);
               const constructorArgs = this.parseArgList();
               this.expect('PUNCT', ')');
-              this.match('PUNCT', ';');
               globals.push({
                 typeName,
                 name: nameTok.value,
                 isReference,
+                isConst,
                 constructorArgs,
                 line,
               });
+              while (this.match('PUNCT', ',')) {
+                const nextName = this.expect('IDENT');
+                this.parseGlobalDeclaratorTail(globals, typeName, isReference, isConst, nextName, nextName.line);
+              }
+              this.match('PUNCT', ';');
               continue;
             }
           }
 
-          // Global initialized declaration: Type name = expr;
+          // Global initialized declaration: Type name = expr[, name2 = expr2...];
           if (this.match('OP', '=')) {
             const initializer = this.parseExpression();
-            this.match('PUNCT', ';');
             globals.push({
               typeName,
               name: nameTok.value,
               isReference,
+              isConst,
               initializer,
               line,
             });
+            while (this.match('PUNCT', ',')) {
+              const nextName = this.expect('IDENT');
+              this.parseGlobalDeclaratorTail(globals, typeName, isReference, isConst, nextName, nextName.line);
+            }
+            this.match('PUNCT', ';');
             continue;
           }
 
-          // Default-constructed global: Servo servo1;
-          this.match('PUNCT', ';');
+          // Default-constructed global: Servo servo1[, servo2];
           globals.push({
             typeName,
             name: nameTok.value,
             isReference,
+            isConst,
             line,
           });
+          while (this.match('PUNCT', ',')) {
+            const nextName = this.expect('IDENT');
+            this.parseGlobalDeclaratorTail(globals, typeName, isReference, isConst, nextName, nextName.line);
+          }
+          this.match('PUNCT', ';');
         } else {
           // Skip unexpected top-level token safely
           const bad = this.advance();
@@ -636,11 +858,37 @@ class CppRecursiveParser {
     this.expect('PUNCT', '{');
     const stmts: ParsedStmt[] = [];
     while (this.peek().type !== 'EOF' && !(this.peek().type === 'PUNCT' && this.peek().value === '}')) {
+      const t = this.peek();
+      if (this.isTypeStart() || (t.type === 'IDENT' && this.peek(1).type === 'IDENT')) {
+        stmts.push(...this.parseVarDeclStatementList());
+        continue;
+      }
       const stmt = this.parseStatement();
       if (stmt) stmts.push(stmt);
     }
     this.expect('PUNCT', '}');
     return stmts;
+  }
+
+  private parseVarDeclStatementList(): ParsedStmt[] {
+    const line = this.peek().line;
+    const { typeName, isConst } = this.readTypeName();
+    const decls: ParsedStmt[] = [];
+    do {
+      const nameTok = this.expect('IDENT');
+      if (this.match('OP', '=')) {
+        const init = this.parseExpression();
+        decls.push({ kind: 'VarDecl', typeName, name: nameTok.value, isConst, init, line });
+      } else if (this.match('PUNCT', '(')) {
+        const constructorArgs = this.parseArgList();
+        this.expect('PUNCT', ')');
+        decls.push({ kind: 'VarDecl', typeName, name: nameTok.value, isConst, constructorArgs, line });
+      } else {
+        decls.push({ kind: 'VarDecl', typeName, name: nameTok.value, isConst, line });
+      }
+    } while (this.match('PUNCT', ','));
+    this.match('PUNCT', ';');
+    return decls;
   }
 
   private parseStatement(): ParsedStmt | null {
@@ -675,21 +923,21 @@ class CppRecursiveParser {
       (t.type === 'IDENT' && this.peek(1).type === 'IDENT')
     ) {
       const line = t.line;
-      const { typeName } = this.readTypeName();
+      const { typeName, isConst } = this.readTypeName();
       const nameTok = this.expect('IDENT');
       if (this.match('OP', '=')) {
         const init = this.parseExpression();
         this.match('PUNCT', ';');
-        return { kind: 'VarDecl', typeName, name: nameTok.value, init, line };
+        return { kind: 'VarDecl', typeName, name: nameTok.value, isConst, init, line };
       }
       if (this.match('PUNCT', '(')) {
         const constructorArgs = this.parseArgList();
         this.expect('PUNCT', ')');
         this.match('PUNCT', ';');
-        return { kind: 'VarDecl', typeName, name: nameTok.value, constructorArgs, line };
+        return { kind: 'VarDecl', typeName, name: nameTok.value, isConst, constructorArgs, line };
       }
       this.match('PUNCT', ';');
-      return { kind: 'VarDecl', typeName, name: nameTok.value, line };
+      return { kind: 'VarDecl', typeName, name: nameTok.value, isConst, line };
     }
 
     // Assignment or expression statement

@@ -104,7 +104,7 @@ Flow/
 │   └── settings/                # Default settings, YAML serialization, theme applier
 ├── store/                       # Zustand stores (flow, panels, settings, simulation)
 ├── docs/                        # Technical documentation & media assets
-└── scratch/                     # Automated regression & verification test suites
+└── tests/                       # Vitest test suites, golden codegen snapshots & regression scripts
 ```
 
 ---

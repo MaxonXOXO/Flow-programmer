@@ -18,7 +18,13 @@ import type {
 import { getComponentPackage } from '../../registry/components';
 import { dispatchPackageExecution, resolvePackageImplementation } from '../packages';
 import { emitPeripheralOp } from './peripheralEmitters';
-import type { BackendContext, GeneratedCode } from './types';
+import type { BackendContext, GeneratedCode, SourceMapEntry } from './types';
+
+interface RelativeSpan {
+  nodeId: string;
+  startOffset: number;
+  endOffset: number;
+}
 
 export interface Connection {
   componentId: string;
@@ -658,15 +664,27 @@ export abstract class BaseCppGenerator {
         : loweredIr.ir.functions;
 
     const setupDeclared = new Set<string>();
+    const setupSpans: RelativeSpan[] = [];
+    let setupLineCursor = 0;
     for (const stmt of setupStmts) {
       const rendered = this.generateIRStatement(stmt, 1, setupDeclared, profile);
       if (rendered && !setupSeen.has(rendered)) {
         setupSeen.add(rendered);
         setups.push(rendered);
+        const lineCount = rendered.split('\n').length;
+        if (stmt.nodeId) {
+          setupSpans.push({
+            nodeId: stmt.nodeId,
+            startOffset: setupLineCursor,
+            endOffset: setupLineCursor + lineCount - 1,
+          });
+        }
+        setupLineCursor += lineCount;
       }
     }
 
     const sortedFunctions = [...fnDefs].sort((a, b) => a.name.localeCompare(b.name));
+    const functionSpanGroups: RelativeSpan[][] = [];
     for (const fn of sortedFunctions) {
       const paramsStr = fn.params
         .map((p) => `${this.mapCppType(p.dataType)} ${p.name}`)
@@ -674,19 +692,38 @@ export abstract class BaseCppGenerator {
       const retType = this.mapCppType(fn.returnType);
       functionPrototypes.push(`${retType} ${fn.name}(${paramsStr});`);
 
-      const bodyCode = this.generateIRBlock(
+      const bodyMapped = this.generateIRBlockMapped(
         fn.body,
         1,
         new Set(fn.params.map((p) => p.name)),
         profile
       );
-      const funcCode = [`${retType} ${fn.name}(${paramsStr}) {`, bodyCode, `}`].join('\n');
+      const funcCode = [`${retType} ${fn.name}(${paramsStr}) {`, bodyMapped.code, `}`].join('\n');
+      const totalLines = funcCode.split('\n').length;
+      const fnSpans: RelativeSpan[] = [];
+      if (fn.nodeId) {
+        fnSpans.push({
+          nodeId: fn.nodeId,
+          startOffset: 0,
+          endOffset: totalLines - 1,
+        });
+      }
+      // Body starts at line offset 1 (immediately after the function header line)
+      for (const s of bodyMapped.spans) {
+        fnSpans.push({
+          nodeId: s.nodeId,
+          startOffset: s.startOffset + 1,
+          endOffset: s.endOffset + 1,
+        });
+      }
+      functionSpanGroups.push(fnSpans);
       functionDefinitions.push(funcCode);
       const ext = profile.secondaryFileExtension || '.ino';
       functionFiles[`${fn.name}${ext}`] = funcCode;
     }
 
-    const loopCode = this.generateIRBlock(loopStmts, 1, new Set(), profile);
+    const loopMapped = this.generateIRBlockMapped(loopStmts, 1, new Set(), profile);
+    const loopCode = loopMapped.code;
     const orderedIncludes = this.orderIncludes(includesSet);
 
     return this.assembleSourceFile({
@@ -700,6 +737,9 @@ export abstract class BaseCppGenerator {
       loopCode,
       functionDefinitions,
       functionFiles,
+      setupSpans,
+      loopSpans: loopMapped.spans,
+      functionSpanGroups,
     });
   }
 
@@ -726,6 +766,9 @@ export abstract class BaseCppGenerator {
     loopCode: string;
     functionDefinitions: string[];
     functionFiles: Record<string, string>;
+    setupSpans?: RelativeSpan[];
+    loopSpans?: RelativeSpan[];
+    functionSpanGroups?: RelativeSpan[][];
   }): GeneratedCode {
     const {
       profile,
@@ -738,6 +781,9 @@ export abstract class BaseCppGenerator {
       loopCode,
       functionDefinitions,
       functionFiles,
+      setupSpans = [],
+      loopSpans = [],
+      functionSpanGroups = [],
     } = parts;
 
     const componentSummary = componentSummaryEntries
@@ -769,15 +815,71 @@ export abstract class BaseCppGenerator {
       sections.push('', `// Function Prototypes`, functionPrototypes.join('\n'));
     }
 
-    sections.push(...this.emitEntrypoint(setups, loopCode));
+    const sourceMap: SourceMapEntry[] = [];
+    const entryStartLine = sections.join('\n').split('\n').length + 1;
+    const entryLines = this.emitEntrypoint(setups, loopCode);
+    const setupJoined = setups.join('\n');
+    const indentedLoop = loopCode
+      ? loopCode
+          .split('\n')
+          .map((l) => `  ${l}`)
+          .join('\n')
+      : '';
+
+    let entryLineCursor = entryStartLine;
+    for (const chunk of entryLines) {
+      if (setupSpans.length > 0 && setupJoined && chunk === setupJoined) {
+        for (const s of setupSpans) {
+          sourceMap.push({
+            nodeId: s.nodeId,
+            startLine: entryLineCursor + s.startOffset,
+            endLine: entryLineCursor + s.endOffset,
+            section: 'setup',
+          });
+        }
+      }
+      if (
+        loopSpans.length > 0 &&
+        loopCode &&
+        (chunk === loopCode || chunk === indentedLoop)
+      ) {
+        for (const s of loopSpans) {
+          sourceMap.push({
+            nodeId: s.nodeId,
+            startLine: entryLineCursor + s.startOffset,
+            endLine: entryLineCursor + s.endOffset,
+            section: 'loop',
+          });
+        }
+      }
+      entryLineCursor += chunk.split('\n').length;
+    }
+
+    sections.push(...entryLines);
 
     if (functionDefinitions.length > 0) {
-      sections.push('', `// Function Definitions`, functionDefinitions.join('\n\n'));
+      sections.push('', `// Function Definitions`);
+      let fnLineCursor = sections.join('\n').split('\n').length + 1;
+      for (let idx = 0; idx < functionDefinitions.length; idx++) {
+        const funcCode = functionDefinitions[idx];
+        const spans = functionSpanGroups[idx] || [];
+        for (const s of spans) {
+          sourceMap.push({
+            nodeId: s.nodeId,
+            startLine: fnLineCursor + s.startOffset,
+            endLine: fnLineCursor + s.endOffset,
+            section: 'function',
+          });
+        }
+        fnLineCursor += funcCode.split('\n').length + 1; // +1 for blank separator line
+      }
+      sections.push(functionDefinitions.join('\n\n'));
     }
 
     return {
       main: sections.join('\n'),
       files: functionFiles,
+      sourceMap,
     };
   }
 
@@ -855,12 +957,158 @@ export abstract class BaseCppGenerator {
     declaredVars: Set<string>,
     profile: TargetCodegenProfile
   ): string {
-    const lines: string[] = [];
+    return this.generateIRBlockMapped(statements, indent, declaredVars, profile).code;
+  }
+
+  protected generateIRBlockMapped(
+    statements: IRStatement[],
+    indent: number,
+    declaredVars: Set<string>,
+    profile: TargetCodegenProfile
+  ): { code: string; spans: RelativeSpan[] } {
+    const chunks: string[] = [];
+    const spans: RelativeSpan[] = [];
+    let lineCursor = 0;
+
     for (const stmt of statements) {
-      const code = this.generateIRStatement(stmt, indent, declaredVars, profile);
-      if (code !== '') lines.push(code);
+      const stmtMapped = this.generateIRStatementMapped(stmt, indent, declaredVars, profile);
+      if (stmtMapped.code !== '') {
+        for (const s of stmtMapped.spans) {
+          spans.push({
+            nodeId: s.nodeId,
+            startOffset: lineCursor + s.startOffset,
+            endOffset: lineCursor + s.endOffset,
+          });
+        }
+        chunks.push(stmtMapped.code);
+        lineCursor += stmtMapped.code.split('\n').length;
+      }
     }
-    return lines.join('\n');
+
+    return { code: chunks.join('\n'), spans };
+  }
+
+  private generateIRStatementMapped(
+    stmt: IRStatement,
+    indent: number,
+    declaredVars: Set<string>,
+    profile: TargetCodegenProfile
+  ): { code: string; spans: RelativeSpan[] } {
+    const pad = '  '.repeat(indent);
+
+    if (stmt.kind === 'If') {
+      const cond = this.generateIRExpression(stmt.condition, profile);
+      const thenMapped = this.generateIRBlockMapped(
+        stmt.thenBody,
+        indent + 1,
+        new Set(declaredVars),
+        profile
+      );
+      const lines = [
+        `${pad}if (${cond}) {`,
+        thenMapped.code || `${pad}  // no-op`,
+        `${pad}}`,
+      ];
+      const spans: RelativeSpan[] = [];
+      for (const s of thenMapped.spans) {
+        spans.push({
+          nodeId: s.nodeId,
+          startOffset: s.startOffset + 1,
+          endOffset: s.endOffset + 1,
+        });
+      }
+      if (stmt.elseBody && stmt.elseBody.length > 0) {
+        const elseMapped = this.generateIRBlockMapped(
+          stmt.elseBody,
+          indent + 1,
+          new Set(declaredVars),
+          profile
+        );
+        const thenLineCount = (thenMapped.code || `${pad}  // no-op`).split('\n').length;
+        const elseBodyStartOffset = 1 + thenLineCount + 1; // if header + then body + `} else {`
+        lines.splice(
+          lines.length - 1,
+          1,
+          `${pad}} else {`,
+          elseMapped.code || `${pad}  // no-op`,
+          `${pad}}`
+        );
+        for (const s of elseMapped.spans) {
+          spans.push({
+            nodeId: s.nodeId,
+            startOffset: elseBodyStartOffset + s.startOffset,
+            endOffset: elseBodyStartOffset + s.endOffset,
+          });
+        }
+      }
+      const code = lines.join('\n');
+      if (stmt.nodeId) {
+        spans.unshift({
+          nodeId: stmt.nodeId,
+          startOffset: 0,
+          endOffset: code.split('\n').length - 1,
+        });
+      }
+      return { code, spans };
+    }
+
+    if (stmt.kind === 'For') {
+      let initCode = '';
+      if (stmt.init.kind === 'VarDecl') {
+        initCode = `${this.mapCppType(stmt.init.dataType)} ${stmt.init.name} = ${this.generateIRExpression(stmt.init.init, profile)}`;
+      } else if (stmt.init.kind === 'Assign') {
+        initCode = `${stmt.init.target} = ${this.generateIRExpression(stmt.init.value, profile)}`;
+      }
+      const condCode = this.generateIRExpression(stmt.condition, profile);
+      let updateCode = '';
+      if (stmt.update && 'kind' in stmt.update) {
+        if (stmt.update.kind === 'Assign') {
+          updateCode = `${stmt.update.target} = ${this.generateIRExpression(stmt.update.value, profile)}`;
+        } else if (stmt.update.kind === 'Expr') {
+          updateCode = this.generateIRExpression(stmt.update.expression, profile);
+        } else {
+          updateCode = this.generateIRExpression(stmt.update as IRExpression, profile);
+        }
+      }
+      const bodyMapped = this.generateIRBlockMapped(
+        stmt.body,
+        indent + 1,
+        new Set(declaredVars),
+        profile
+      );
+      const code = [
+        `${pad}for (${initCode}; ${condCode}; ${updateCode}) {`,
+        bodyMapped.code || `${pad}  // no-op`,
+        `${pad}}`,
+      ].join('\n');
+      const spans: RelativeSpan[] = [];
+      if (stmt.nodeId) {
+        spans.push({
+          nodeId: stmt.nodeId,
+          startOffset: 0,
+          endOffset: code.split('\n').length - 1,
+        });
+      }
+      for (const s of bodyMapped.spans) {
+        spans.push({
+          nodeId: s.nodeId,
+          startOffset: s.startOffset + 1,
+          endOffset: s.endOffset + 1,
+        });
+      }
+      return { code, spans };
+    }
+
+    const code = this.generateIRStatement(stmt, indent, declaredVars, profile);
+    const spans: RelativeSpan[] = [];
+    if (code !== '' && stmt.nodeId) {
+      spans.push({
+        nodeId: stmt.nodeId,
+        startOffset: 0,
+        endOffset: code.split('\n').length - 1,
+      });
+    }
+    return { code, spans };
   }
 
   protected generateIRStatement(

@@ -240,43 +240,9 @@ function getNodeHeaderIcon(
   return <PlayCircle {...iconProps} />
 }
 
-const HIDDEN_INTERNAL_PARAMS = new Set([
-  'packageId',
-  'componentInstanceId',
-  'subflowDocId',
-  'componentId',
-  'instanceId',
-])
+import { getVisibleNodeParams } from '@/lib/registry/nodeParamUtils'
 
-export function getVisibleNodeParams(params: Record<string, string>): [string, string][] {
-  return Object.entries(params).filter(([key]) => {
-    if (HIDDEN_INTERNAL_PARAMS.has(key)) return false
-    // Hide redundant pin aliases: e.g. hide 'pin1Pin' if 'pin1' is present
-    if (key.endsWith('Pin')) {
-      const base = key.slice(0, -3)
-      if (params[base] !== undefined) return false
-    }
-    // Hide generic 'pin' alias if 'pin1' or 'trig' or 'signal' is present
-    if (key === 'pin') {
-      if (params.pin1 !== undefined || params.trig !== undefined || params.signal !== undefined) {
-        return false
-      }
-    }
-    // Hide redundant 'out' alias when 'pin' is already shown (e.g. water_level sensor)
-    if (key === 'out' && params.pin !== undefined) {
-      return false
-    }
-    // Hide legacy 'var' if 'target' is present
-    if (key === 'var' && params.target !== undefined) {
-      return false
-    }
-    // Hide legacy 'ms' if 'duration' is present
-    if (key === 'ms' && params.duration !== undefined) {
-      return false
-    }
-    return true
-  })
-}
+export { getVisibleNodeParams }
 
 export default function BaseNode({ id, data, selected }: NodeProps) {
   const nodeData = data as unknown as BaseNodeData

@@ -455,12 +455,21 @@ function FlowCanvasInner() {
           }
           if (conn) {
             const pinNumber = pinToNumber(conn.boardPin)
-            params[pin.id] = pinNumber
-            if (pin.id !== 'pin1' && !pin.id.toLowerCase().endsWith('pin')) {
-              params[`${pin.id}Pin`] = pinNumber
-            }
-            if (signalPins.length === 1) {
+            const lowerPinId = pin.id.toLowerCase()
+            const suffixedKey = Object.keys(params).find((k) => k.toLowerCase() === `${lowerPinId}pin`)
+            const exactKey = Object.keys(params).find((k) => k.toLowerCase() === lowerPinId)
+
+            if (signalPins.length === 1 && params.pin !== undefined && !exactKey && !suffixedKey) {
               params.pin = pinNumber
+            } else if (suffixedKey && !exactKey) {
+              params[suffixedKey] = pinNumber
+            } else if (exactKey) {
+              params[exactKey] = pinNumber
+              if (suffixedKey) {
+                params[suffixedKey] = pinNumber
+              }
+            } else {
+              params[pin.id] = pinNumber
             }
             mappedParts.push(`${pin.label || pin.id.toUpperCase()} = ${conn.boardPin}`)
           }

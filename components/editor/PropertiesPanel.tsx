@@ -3,7 +3,7 @@
 import { useFlowStore } from '@/store/userFlowStore'
 import { useState, type ReactNode } from 'react'
 import CustomSelect from '@/components/ui/CustomSelect'
-import { getVisibleNodeParams } from '@/components/nodes/BaseNode'
+import { deduplicatePinsById, getVisibleNodeParams } from '@/lib/registry/nodeParamUtils'
 import { exportFunctionAsFlowPkg } from '@/lib/packages/flowpkgIO'
 import {
   ChevronDown,
@@ -437,7 +437,8 @@ export default function PropertiesPanel() {
   }
 
   const data = node.data as Record<string, any>
-  const pins = (data.pins as { id: string; label: string; signal?: string }[]) || []
+  const rawPins = (data.pins as { id: string; label: string; signal?: string }[]) || []
+  const pins = deduplicatePinsById(rawPins)
   const rawNodeType = data.nodeType || data.componentType || node.type || 'node'
 
   const meta = NODE_DESCRIPTIONS[rawNodeType] || {
@@ -477,6 +478,24 @@ export default function PropertiesPanel() {
     if (rawNodeType === 'delay' && key === 'duration') {
       nextParams.ms = value
     }
+    const lowerKey = key.toLowerCase()
+    if (lowerKey.endsWith('pin') && lowerKey.length > 3) {
+      const baseLower = lowerKey.slice(0, -3)
+      const baseKey = Object.keys(params).find((k) => k.toLowerCase() === baseLower)
+      if (baseKey) nextParams[baseKey] = value
+    } else {
+      const aliasKey = Object.keys(params).find((k) => k.toLowerCase() === `${lowerKey}pin`)
+      if (aliasKey) nextParams[aliasKey] = value
+    }
+    if (lowerKey === 'pin') {
+      const singleAliasKeys = ['data', 'signal', 'out'].filter((k) =>
+        Object.keys(params).some((pk) => pk.toLowerCase() === k)
+      )
+      if (singleAliasKeys.length === 1) {
+        const matchKey = Object.keys(params).find((pk) => pk.toLowerCase() === singleAliasKeys[0])
+        if (matchKey) nextParams[matchKey] = value
+      }
+    }
     updateData({ ...data, params: nextParams })
   }
 
@@ -484,10 +503,32 @@ export default function PropertiesPanel() {
     updateData({ ...data, label: val })
   }
 
+  const schemaPinKeys =
+    activeCanvas === 'schema' && pins.length > 0
+      ? (() => {
+          const keys = new Set<string>()
+          const signalPins = pins.filter((p) => {
+            const sig = String(p.signal || '').toLowerCase()
+            return sig !== 'power' && sig !== 'ground'
+          })
+          for (const p of pins) {
+            const idLower = String(p.id || '').toLowerCase()
+            keys.add(idLower)
+            keys.add(`${idLower}pin`)
+          }
+          if (signalPins.length === 1) {
+            keys.add('pin')
+          }
+          return keys
+        })()
+      : null
+
   const visibleParamEntries =
     rawNodeType === 'function' || rawNodeType === 'function_call' || rawNodeType === 'simple_loop'
       ? [['_custom', ''] as [string, string]]
-      : getVisibleNodeParams(params)
+      : getVisibleNodeParams(params).filter(([k]) =>
+          schemaPinKeys ? !schemaPinKeys.has(k.toLowerCase()) : true
+        )
 
   const renderFunctionSections = () => {
     const fnName = params.name || 'myFn'
